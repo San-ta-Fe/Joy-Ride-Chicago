@@ -468,12 +468,20 @@
       if (!s || !s.ok || !s.eta || !s.eta.length) return { why: (s && s.err) || 'none' };
       const good = s.eta.filter(e => e.isFlt !== '1'); if (!good.length) return { why: 'fault' };
       const lines = legsOf(R).map(l => RT[l.line]), nx = R.next && S.runs.find(r => r.id === R.next);
-      const rts = [...new Set(good.map(e => e.rt).filter(Boolean))];
-      if (rts.length && !rts.some(r => lines.includes(r))) return { why: nx && rts.includes(RT[nx.line]) ? 'handoff' : 'line' };
-      // names can repeat on a trip (Blue has two "Western"): take the first occurrence after the last matched stop
+      const rts = [...new Set(good.map(e => e.rt).filter(Boolean))], pv = R.prevId && S.runs.find(r => r.id === R.prevId);
       const O = T.order, idx = {}; O.forEach((i, j) => { (idx[nameOf(i)] = idx[nameOf(i)] || []).push(j); });
+      let use = good.filter(e => !e.rt || lines.includes(e.rt)).map(e => Object.assign({}, e, { t: clk(e.arrT) })).sort((a, b) => a.t - b.t);
+      if (rts.length && !rts.some(r => lines.includes(r))) {
+        // linked trip, but CTA still labels the train with the previous trip's line (it relabels late): use it once the train
+        // reaches our first stop, i.e. the soonest stop is our first stop, or (first stop already passed) another of our stops
+        if (!pv || !rts.includes(RT[pv.line])) return { why: nx && rts.includes(RT[nx.line]) ? 'handoff' : 'line' };
+        const byT = good.map(e => Object.assign({}, e, { t: clk(e.arrT) })).sort((a, b) => a.t - b.t), o = byT.findIndex(e => e.staNm === nameOf(O[0]));
+        if (!(o === 0 || (o < 0 && idx[byT[0].staNm]))) return { why: 'line' };   // still on the previous trip: keep waiting
+        use = byT;
+      }
+      // names can repeat on a trip (Blue has two "Western"): take the first occurrence after the last matched stop
       const kept = [], from = fix ? fix.k - 2 : -1;
-      for (const e of good.filter(e => !e.rt || lines.includes(e.rt)).map(e => Object.assign({}, e, { t: clk(e.arrT) })).sort((a, b) => a.t - b.t)) {
+      for (const e of use) {
         const after = kept.length ? kept[kept.length - 1].j : from, j = (idx[e.staNm] || []).find(x => x > after);
         if (j == null) continue;
         kept.push(Object.assign(e, { j })); if (j === O.length - 1) break;
