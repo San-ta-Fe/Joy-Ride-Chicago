@@ -6,8 +6,8 @@
     "blue"
   ],
   "_help": "theme: folder name under themes/ (default, holiday). mode: auto | day | night. Test overrides in the URL: ?theme=holiday&mode=night&now=2026-12-08T09:00 liveEndpoint: live-data relay, e.g. \"/api/live\" (empty = timetable only). Preview a fake live feed with ?live=mock&delay=3 (also age=, nt=, fault=1, sch=1, speed=). hitEndpoint: usage counts endpoint (\"\" = off; \"/api/hit\" once the Cloudflare Worker is deployed). ctaRun: CTA run number riders can follow on CTA Train Tracker (Holiday Train: 1225; a trip can override it with \"ctaRun\"); the link shows on a trip page only while that trip runs.",
-  "liveEndpoint": "/app/live",
-  "hitEndpoint": "/app/api",
+  "liveEndpoint": "/api/live",
+  "hitEndpoint": "/api/hit",
   "ctaRun": "1225",
   "ctaFollowUrl": "https://www.transitchicago.com/traintracker/followthistrain/?rn={run}"
 }

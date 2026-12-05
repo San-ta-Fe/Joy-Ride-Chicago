@@ -466,7 +466,8 @@
     // anything past our last stop (CTA often lists the return trip) is dropped.
     function digest(s) {
       if (!s || !s.ok || !s.eta || !s.eta.length) return { why: (s && s.err) || 'none' };
-      const good = s.eta.filter(e => e.isFlt !== '1'); if (!good.length) return { why: 'fault' };
+      const code = rt => { const x = String(rt || '').toLowerCase(), k = Object.keys(RT).find(k => x === RT[k].toLowerCase() || x.startsWith(k + ' ')); return k ? RT[k] : rt; };
+      const good = s.eta.filter(e => e.isFlt !== '1').map(e => Object.assign({}, e, { rt: code(e.rt) })); if (!good.length) return { why: 'fault' };
       const lines = legsOf(R).map(l => RT[l.line]), nx = R.next && S.runs.find(r => r.id === R.next);
       const rts = [...new Set(good.map(e => e.rt).filter(Boolean))], pv = R.prevId && S.runs.find(r => r.id === R.prevId);
       const O = T.order, idx = {}; O.forEach((i, j) => { (idx[nameOf(i)] = idx[nameOf(i)] || []).push(j); });
