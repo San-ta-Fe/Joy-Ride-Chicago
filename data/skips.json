@@ -1,0 +1,4 @@
+{
+  "_help": "Stations the train passes without stopping. One entry can cover many stations and lines. stations: exact names as in data/stations_<line>.json. lines: \"all\" or a list like [\"brown\", \"pink\"]. from / to (optional, YYYY-MM-DD, inclusive): only trips on those dates. note (optional): shown to riders after \"No stop at ...\". To undo, delete the entry or set \"to\" to an earlier date.",
+  "skip": []
+}

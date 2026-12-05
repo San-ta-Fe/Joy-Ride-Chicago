@@ -1,0 +1,11 @@
+/* Holiday theme: decoration and wording only. Bulb colors/sizes: edit tools/lights.py and rerun it. */
+@import url('lights.css');
+/* the light frame (screen edges only) replaces the top rule; keep content clear of the frame */
+.rule { height: 34px; border: 0; }
+:root { --gutter: 34px; }
+.wrap { padding-bottom: 60px; }
+/* gift-tag "?" button */
+.qbtn { position: relative; clip-path: polygon(0 0, 78% 0, 100% 50%, 78% 100%, 0 100%); width: 58px; padding-right: 10px; }
+.qbtn::before { content: ''; position: absolute; right: 14px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--bg); }
+.stamp { border-color: #C60C30; color: #C60C30; }
+:root.night .stamp { border-color: #F9E300; color: #F9E300; }

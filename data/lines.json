@@ -1,0 +1,42 @@
+{
+ "red": {
+  "label": "RED",
+  "color": "#C60C30",
+  "text": "#FFFFFF"
+ },
+ "blue": {
+  "label": "BLUE",
+  "color": "#00A1DE",
+  "text": "#0F1424"
+ },
+ "brown": {
+  "label": "BROWN",
+  "color": "#62361B",
+  "text": "#FFFFFF"
+ },
+ "green": {
+  "label": "GREEN",
+  "color": "#009B3A",
+  "text": "#0F1424"
+ },
+ "orange": {
+  "label": "ORANGE",
+  "color": "#F9461C",
+  "text": "#0F1424"
+ },
+ "purple": {
+  "label": "PURPLE",
+  "color": "#522398",
+  "text": "#FFFFFF"
+ },
+ "pink": {
+  "label": "PINK",
+  "color": "#E27EA6",
+  "text": "#0F1424"
+ },
+ "yellow": {
+  "label": "YELLOW",
+  "color": "#F9E300",
+  "text": "#0F1424"
+ }
+}

@@ -1,0 +1,582 @@
+/* Stop by Stop - plain JavaScript, no build step.
+   Page 1 (#)            : list of runs as tickets.
+   Page 2 (#run-<id>)    : the run's route on the map with the scheduled time at each stop.
+   All text lives in themes/<theme>/strings.json, all data in data/*.json, settings in config.json. */
+(() => {
+  'use strict';
+  const $ = (s, el = document) => el.querySelector(s);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const getJSON = url => fetch(url, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); });
+  const params = new URLSearchParams(location.search);
+  const S = {}; // state: cfg, str, lines, runs, stations{}, mode, now
+
+  // ---------- time helpers ----------
+  const hm = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+  const fmt = min => { const h = Math.floor(min / 60) % 24, m = min % 60; return { t: (h % 12 || 12) + ':' + String(m).padStart(2, '0'), ap: h < 12 ? 'AM' : 'PM' }; };
+  const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const dayLabel = s => { const [y, m, d] = s.split('-').map(Number); const dt = new Date(y, m - 1, d);
+    return dt.toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + dt.toLocaleDateString('en-US', { month: 'short' }) + ' ' + d; };
+  const longLabel = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }); };
+
+  // ---------- skipped stops (data/skips.json) ----------
+  // rule: {stations: [...], lines: "all" | [...], from?: "YYYY-MM-DD", to?: "YYYY-MM-DD", note?: "..."}
+  const skipRule = (run, name) => (S.skips || []).find(r => (r.stations || []).includes(name) &&
+    (r.lines === 'all' || r.lines === '*' || (r.lines || []).includes(run.line)) &&
+    (!r.from || run.date >= r.from) && (!r.to || run.date <= r.to));
+
+
+  // ---------- usage counts (no cookies, no IDs, no IP; see claude/usage-analytics.md) ----------
+  // Sends tiny fixed-value events to config.hitEndpoint ("" = off). Skipped when the browser asks not to be tracked.
+  const Track = (() => {
+    let on = false, errs = 0;
+    const send = o => { if (!on) return; const b = JSON.stringify(o);
+      try { if (!navigator.sendBeacon || !navigator.sendBeacon(S.cfg.hitEndpoint, new Blob([b], { type: 'text/plain' }))) fetch(S.cfg.hitEndpoint, { method: 'POST', body: b, keepalive: true }); } catch (e) { /* never break the page */ } };
+    function init() {
+      // demo links with ?now= are not counted; &track=1 forces counting (tests)
+      on = !!S.cfg.hitEndpoint && (params.get('track') === '1' || (navigator.doNotTrack !== '1' && !navigator.globalPrivacyControl && !params.get('now')));
+      const src = params.get('src');
+      if (src) { send({ e: 'src', tag: src.toLowerCase().slice(0, 20) }); try { const u = new URL(location.href); u.searchParams.delete('src'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* ignore */ } }
+      addEventListener('error', ev => { if (errs++ < 1 && ev.filename) send({ e: 'js_error', at: ev.filename.split('/').pop().split('?')[0] + ':' + ev.lineno }); });
+    }
+    const ref = () => { try { const h = new URL(document.referrer).hostname.replace(/^www\./, ''); return h && h !== location.hostname ? h.slice(0, 40) : ''; } catch (e) { return ''; } };
+    const w = () => innerWidth < 600 ? 's' : innerWidth < 1000 ? 'm' : 'l';
+    const when = d => { const t = ymd(S.now); if (d < t) return 'past'; if (d === t) return 'today';
+      const n = (new Date(d + 'T12:00') - new Date(t + 'T12:00')) / 864e5; return n <= 7 ? '1-7d' : '8d+'; };
+    return { init, send, view: page => send({ e: 'view', page, ref: ref(), w: w() }),
+      trip: (run, via) => send({ e: 'trip_open', line: run.line, when: when(run.date), via }) };
+  })();
+
+  // ---------- boot ----------
+  async function boot() {
+    try {
+      S.cfg = await getJSON('config.json'); Track.init();
+      const theme = params.get('theme') || S.cfg.theme || 'default';
+      const [base, over, lines, runs] = await Promise.all([
+        getJSON('themes/default/strings.json'),
+        theme === 'default' ? {} : getJSON('themes/' + theme + '/strings.json').catch(() => ({})),
+        getJSON('data/lines.json'), getJSON('data/runs.json')]);
+      S.skips = ((await getJSON('data/skips.json').catch(() => ({}))).skip) || [];
+      S.str = Object.assign({}, base, over);
+      S.lines = lines; S.runs = runs.runs || [];
+      if (theme !== 'default') await new Promise(r => { const l = $('#theme-css'); l.onload = l.onerror = r; l.href = 'themes/' + theme + '/theme.css'; });
+      document.documentElement.dataset.theme = theme;
+      S.now = params.get('now') ? new Date(params.get('now')) : new Date();
+      S.t0 = Date.now(); S.n0 = S.now.getTime(); S.speed = +params.get('speed') || 1;
+      const m = params.get('mode') || S.cfg.mode || 'auto';
+      const h = S.now.getHours();
+      S.mode = m === 'auto' ? ((matchMedia('(prefers-color-scheme: dark)').matches || h >= 17 || h < 7) ? 'night' : 'day') : m;
+      document.documentElement.classList.toggle('night', S.mode === 'night');
+      S.stations = {};
+      document.title = S.str.appName;
+      addEventListener('hashchange', route);
+      let rt, lastW = innerWidth; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (S.page === 2 && innerWidth !== lastW) { lastW = innerWidth; route(); } }, 150); });
+      const today = ymd(S.now);
+      await Promise.all([...new Set(S.runs.flatMap(r => legsOf(r).map(l => l.line)))].map(l => getJSON('data/stations_' + l + '.json').then(j => { S.stations[l] = j; }).catch(() => {})));
+      await linkTrips();
+      route();
+    } catch (e) {
+      $('#app').innerHTML = '<div class="wrap"><p class="note">Could not load the schedule. ' + esc(e.message) +
+        '<br>Tip: open this site through a web server (for example GitHub Pages or "python -m http.server"), not as a file.</p></div>';
+      console.error(e);
+    }
+  }
+
+  // how a trip page was reached (for trip_open "via")
+  document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[href^="#run-"]'); if (!a) return;
+    if (a.classList.contains('linked')) { S.via = 'linked'; const to = S.runs.find(r => '#run-' + encodeURIComponent(r.id) === a.getAttribute('href')), fr = S.runs.find(r => r.id === (to && (to.prevId === undefined ? '' : to.prevId)));
+      Track.send({ e: 'linked_tap', from: (S.cur && S.cur.run.line) || '', to: (to && to.line) || '' }); }
+    else S.via = 'list'; }, true);
+
+  function route() {
+    const m = location.hash.match(/^#run[-=](.+)$/);
+    if (m) page2(decodeURIComponent(m[1])); else if (S.page !== 1) page1();
+  }
+
+  // ---------- photo with Santa (holiday theme only; runs.json: "santa": {"at", "from", "to"} or a list of them) ----------
+  const HAT = '<svg class="hat" width="18" height="16" viewBox="0 0 18 16" aria-hidden="true"><path d="M2 12 C4 5 9 1 14 3 L12 12 Z" fill="#C60C30" stroke="currentColor" stroke-width="1.2"/><circle cx="14.5" cy="3.2" r="2.3" fill="#fff" stroke="currentColor" stroke-width="1"/><rect x="1" y="11" width="13" height="4" rx="2" fill="#fff" stroke="currentColor" stroke-width="1"/></svg>';
+  function santa(run, CT) {
+    if (!run.santa || !S.str.santa) return [];
+    const finalTo = legsOf(run).slice(-1)[0].to;
+    return [].concat(run.santa).map(x => {
+      const at = x.at || finalTo; let from = x.from && hm(x.from), to = x.to && hm(x.to);
+      if (from == null && CT) { const k = CT.order.find(k => CT.info[k].name === at); if (k != null) from = CT.times[k]; }
+      if (from == null) return { at, title: S.str.santa, when: at, text: `${S.str.santa}, ${at}` };
+      if (to == null) to = from + 30;
+      const f = fmt(from), t = fmt(to), when = `${f.t}${f.ap !== t.ap ? f.ap.toLowerCase() : ''}–${t.t}${t.ap.toLowerCase()} · ${at}`;
+      return { at, title: S.str.santa, when, range: when.split(' · ')[0], text: `${S.str.santa}, ${when}` };
+    });
+  }
+  const santaTag = L => L.length ? `<div class="santa" title="${esc(L.map(s => s.text).join('; '))}">${HAT}<b>${esc(S.str.santaShort || L[0].title)}</b><span>${esc(L[0].when)}${L.length > 1 ? ' +' + (L.length - 1) : ''}</span></div>` : '';
+
+  // sign-style arrow on the ticket stub: tap the ticket to see every stop
+  const ARW = '<svg class="arw" width="34" height="24" viewBox="0 0 34 24" aria-hidden="true"><path d="M2 12h24M18 3l10 9-10 9" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="square" stroke-linejoin="miter"/></svg>';
+
+  // ---------- page 1 ----------
+  function ticket(run, past, withDate) {
+    const legs = legsOf(run), L = S.lines[run.line] || { label: run.line.toUpperCase(), color: '#565A5C', text: '#fff' };
+    const L2 = legs.length > 1 ? S.lines[legs[legs.length - 1].line] : null;
+    const t = fmt(hm(run.depart)), today = run.date === ymd(S.now), go = today && !past && Live.running(run);
+    const shortN = (line, n) => { const x = S.stations[line] && S.stations[line].stations.find(y => y.name === n); return (x && x.shortName) || n; };
+    const dest = run.toLabel || legs[legs.length - 1].to, sa = past ? [] : santa(run, run._ct);
+    const aria = `${t.t} ${t.ap}, ${longLabel(run.date)}, ${L.label}${L2 ? ' then ' + L2.label : ''} line${run.from ? ' from ' + run.from : ''}, to ${dest}${sa.length ? '. ' + sa.map(x => x.text).join('. ') : ''}`;
+    // time first (it is the start time, so the start station sits right under it), then "TO" like other tracking apps; the date is a small label
+    const from = run.from || (run._ct ? run._ct.info[run._ct.origin].name : '');
+    let nStops = 0; try { const P = plan(run); if (P) nStops = P.CT.order.length; } catch (e) { /* no station data */ }
+    const inner = `<div class="body">${withDate ? `<div class="date">${esc(dayLabel(run.date))}</div>` : ''}
+      <div class="when"><b>${t.t}</b><small>${t.ap}</small>${go ? `<span class="tag run">${esc(S.str.onTheWay)}</span>` : ''}</div>${from ? `<div class="from">${esc(S.str.from)} ${esc(shortN(run.line, from))}</div>` : ''}
+      <div class="dest"><small>${esc(S.str.to)}</small><span>${esc(run.toLabel || shortN(legs[legs.length - 1].line, dest))}</span></div></div>${santaTag(sa)}
+      ${past ? `<span class="stamp" aria-hidden="true">${esc(S.str.past)}</span>` : ''}
+      <div class="stub${L2 ? ' two' : ''}" style="--lc:${L.color};--lt:${L.text}"><div class="ln">${esc(L.label)}</div>${past ? '' : ARW}${nStops ? `<div class="ns">${nStops} ${esc(S.str.stops)}</div>` : ''}${L2 ? `<div class="ln2" style="background:${L2.color};color:${L2.text}">+ ${esc(L2.label)}</div>` : ''}</div>`;
+    return `<a class="ticket${past ? ' past' : ''}${go ? ' go' : ''}${sa.length ? ' has-santa' : ''}" href="#run-${encodeURIComponent(run.id)}" aria-label="${esc((go ? S.str.onTheWay + ', ' : '') + aria + (past ? ', ' + S.str.past : ''))}">${inner}</a>`;
+  }
+
+  // tickets grouped by day under a dashed day divider (like the "continues below" bars)
+  function days(runs, past) {
+    let d = null;
+    return runs.map(r => (r.date !== d ? (d = r.date, `<h2 class="day"><span>${esc(dayLabel(r.date))}</span></h2>`) : '') + ticket(r, past)).join('');
+  }
+
+  function page1() {
+    S.page = 1; Live.stop(); document.title = S.str.appName; document.documentElement.dataset.page = '1'; S.navigated = true; Track.view('list');
+    const today = ymd(S.now), key = r => r.date + ' ' + r.depart.padStart(5, '0');
+    const up = S.runs.filter(r => r.date >= today).sort((a, b) => key(a) < key(b) ? -1 : 1);
+    const past = S.runs.filter(r => r.date < today).sort((a, b) => key(a) < key(b) ? 1 : -1);
+    $('#app').innerHTML = `<div class="wrap p1">
+      <header class="top"><div><h1>${S.str.appName.includes(': ') ? esc(S.str.appName.split(': ')[0]) + `<span class="sub">${esc(S.str.appName.split(': ').slice(1).join(': '))}</span>` : esc(S.str.appName)}</h1><p>${esc(S.str.tagline)}</p></div>
+        <button class="qbtn" id="q" aria-label="${esc(S.str.helpTitle)}">?</button></header>
+      <section class="list" aria-label="Trips">${days(up, false) || `<p class="note">${esc(S.str.empty)}</p>`}</section>
+      ${past.length ? `<details class="earlier"><summary>${esc(S.str.earlier)} (${past.length})</summary><div class="list">${days(past, true)}</div></details>` : ''}
+      <footer class="foot"><p>${esc(S.str.footer)}</p></footer></div>`;
+    $('#q').onclick = openHelp;
+    if (S.lastRun) { const a = $(`a[href="#run-${CSS.escape(encodeURIComponent(S.lastRun))}"]`); if (a) { a.closest('details') && (a.closest('details').open = true); a.focus(); } S.lastRun = null; }
+    else scrollTo(0, 0);
+  }
+
+  function openHelp() {
+    Track.send({ e: 'help_open' });
+    const h = $('#help'), s = S.str;
+    const tok = t => esc(t).replace(/\{(timetable|live)\}/g, (m, k) => `<span class="hk k-${k}">${esc(k === 'live' ? s.stubLive : s.stubTimetable)}</span>`)
+      .replace(/\{(seen|guess)\}/g, (m, k) => `<i class="hi ${k}"></i>`);
+    h.innerHTML = `<div class="card"><h2 id="help-title">${esc(s.helpTitle)}</h2>${s.help.map(p => Array.isArray(p) ? `<p><b>${esc(p[0])}</b> ${tok(p[1])}</p>` : `<p>${tok(p)}</p>`).join('')}
+      ${s.helpSmall ? `<p class="fine">${s.helpSmall.map(esc).join(' ')}</p>` : ''}<button id="hclose">${esc(s.close)}</button></div>`;
+    h.hidden = false; const opener = document.activeElement;
+    const close = () => { h.hidden = true; document.removeEventListener('keydown', key); opener && opener.focus(); };
+    const key = e => { if (e.key === 'Escape') close(); if (e.key === 'Tab') { e.preventDefault(); $('#hclose').focus(); } };
+    $('#hclose').onclick = close; h.onclick = e => { if (e.target === h) close(); };
+    document.addEventListener('keydown', key); $('#hclose').focus();
+  }
+
+  // ---------- trip math ----------
+  // Stations form a graph: each joins its parent ("prev" for branches, else the station before),
+  // plus "links": [[a, b, minutes]] in the stations file (Loop connections, e.g. Merchandise Mart - Clark/Lake).
+  // A leg goes from -> via... -> to along the quickest path.
+  function trip(run, st) {
+    const list = st.stations, find = n => { const i = list.findIndex(s => s.name === n); if (i < 0) throw new Error('Unknown station "' + n + '" on the ' + run.line + ' line'); return i; };
+    const to = run.toIndex ?? find(run.to);
+    const from = run.fromIndex ?? (run.from ? find(run.from) : (to === 0 ? list.length - 1 : 0));
+    const adj = list.map(() => []), off = i => list[i].offsetMin;
+    list.forEach((s, i) => { const p = s.prev ?? i - 1; if (p >= 0) { const w = Math.abs(off(i) - off(p)); adj[i].push([p, w]); adj[p].push([i, w]); } });
+    (st.links || []).forEach(([a, b, w]) => { adj[a].push([b, w]); adj[b].push([a, w]); });
+    const path = (a, b) => {   // Dijkstra; tiny cost per hop prefers fewer stops on ties
+      const D = list.map(() => Infinity), P = {}, done = new Set(); D[a] = 0;
+      for (;;) { let u = -1; D.forEach((d, i) => { if (!done.has(i) && d < Infinity && (u < 0 || d < D[u])) u = i; });
+        if (u < 0 || u === b) break; done.add(u);
+        adj[u].forEach(([v, w]) => { if (D[u] + w + .001 < D[v]) { D[v] = D[u] + w + .001; P[v] = u; } }); }
+      if (D[b] === Infinity) throw new Error('No route to "' + list[b].name + '"');
+      const r = [b]; while (r[0] !== a) r.unshift(P[r[0]]); return r; };
+    const stops = [from, ...(run.via || []).map(find), to]; let order = [from];
+    for (let k = 1; k < stops.length; k++) order = order.concat(path(stops[k - 1], stops[k]).slice(1));
+    const times = {}; let m = run.departMin ?? hm(run.depart);
+    order.forEach((i, k) => { if (k) { const p = order[k - 1], e = adj[p].find(([v]) => v === i); m += e ? e[1] : Math.abs(off(i) - off(p)); }
+      const exact = run.times && run.times[list[i].name]; times[i] = exact ? hm(exact) : m; });
+    // a Loop shortcut ("links") bypasses the stations between its ends: they are shown as NO STOP with grey track
+    const skip = [], skipPos = {}, links = [], par = i => list[i].prev ?? i - 1;
+    order.forEach((i, k) => { if (!k) return; const p = order[k - 1]; if (par(i) === p || par(p) === i) return;
+      links.push([p, i]); const lo = Math.min(p, i), hi = Math.max(p, i);
+      for (let j = lo + 1; j < hi; j++) if (!order.includes(j) && !skip.includes(j)) { skip.push(j); skipPos[j] = k - 1 + (p < i ? j - lo : hi - j) / (hi - lo); } });
+    return { order, times, reversed: order[0] > order[order.length - 1], origin: from, dest: to, skip, skipPos, links };
+  }
+
+  // A run can continue on other lines (same train): "then": [{"line", "to", "via"?}, ...]; each leg starts where the one before ended.
+  // Stops of the whole run are keyed k*1000 + station index (k = leg number).
+  const legsOf = run => [run, ...(run.then || []).map(x => Object.assign({ id: run.id, date: run.date, times: run.times }, x))];
+  const loadLines = run => Promise.all(legsOf(run).map(l => S.stations[l.line] ? 0 : getJSON('data/stations_' + l.line + '.json').then(j => { S.stations[l.line] = j; })));
+  function plan(run) {
+    const legs = [], CT = { order: [], times: {}, info: {} }; let m = hm(run.depart), prevTo = null;
+    for (const [k, l0] of legsOf(run).entries()) {
+      const st = S.stations[l0.line]; if (!st) return null;
+      const lr = k ? Object.assign({}, l0, { from: l0.from || prevTo, departMin: m }) : l0, T = trip(lr, st);
+      legs.push({ run: lr, st, T, base: k * 1000 });
+      T.order.forEach((i, j) => { if (k && !j) return; const key = k * 1000 + i, s0 = st.stations[i], r = skipRule(lr, s0.name);
+        CT.order.push(key); CT.times[key] = T.times[i];
+        CT.info[key] = { name: s0.name, cta: s0.ctaName || s0.name, short: s0.shortName || s0.name, sk: r || null, line: lr.line }; });
+      m = T.times[T.dest]; prevTo = st.stations[T.dest].name;
+    }
+    CT.bypass = legs.flatMap(g => g.T.skip.map(j => g.st.stations[j].name));
+    CT.origin = CT.order[0]; CT.dest = CT.order[CT.order.length - 1]; return { legs, CT };
+  }
+
+  // CTA's own Train Tracker for the train (config ctaRun, or per trip ctaRun in runs.json)
+  const liveOf = run => { if (run.live) return run.live; const n = run.ctaRun ?? S.cfg.ctaRun; return n ? { run: String(n), date: run.date } : null; };
+  const canLive = run => ['mock', 'replay'].includes(params.get('live')) || (!!S.cfg.liveEndpoint && !!liveOf(run));
+  const ctaUrl = run => { const n = run.ctaRun || S.cfg.ctaRun; return n && S.cfg.ctaFollowUrl ? S.cfg.ctaFollowUrl.replace('{run}', encodeURIComponent(n)) : ''; };
+
+  // Linked trips (same train, next line): "after": "<id>" starts where that trip ends, when it gets there.
+  const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.round(m % 60)).padStart(2, '0');
+  async function linkTrips() {
+    const L = S.runs.filter(r => r.after);
+    for (const r of L) { const p = S.runs.find(x => x.id === r.after); if (!p) continue;
+      await loadLines(p); const P = plan(p); if (!P) continue; const ct = P.CT;
+      r.from = r.from || ct.info[ct.dest].name; r.depart = hhmm(ct.times[ct.dest]); p.next = r.id; r.prevId = p.id; }
+  }
+  function linked(run, which) {
+    const a = (id, txt, cls) => { const r = S.runs.find(x => x.id === id), L = r && S.lines[r.line]; return r ? `<a class="linked ${cls}" href="#run-${encodeURIComponent(id)}" style="--lc:${L.color};--lt:${L.text}">${esc(txt.replace('{line}', L.label.charAt(0) + L.label.slice(1).toLowerCase()).replace('{to}', legsOf(r).slice(-1)[0].to).replace('{from}', r.from || ''))}</a>` : ''; };
+    return which === 'prev' ? (run.prevId ? a(run.prevId, S.str.linkPrev, 'prev') : '') : (run.next ? a(run.next, S.str.linkNext, 'next') : '');
+  }
+
+  // ---------- page 2 ----------
+  async function page2(id) {
+    S.page = 2; const via = S.via || 'direct'; S.via = null;
+    const run = S.runs.find(r => r.id === id), s = S.str;
+    const backBtn = `<button class="back" id="back"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(s.back)}</button>`;
+    // show the list directly (history.back is blocked in some embedded viewers), then mark the address
+    const bind = () => { $('#back').onclick = () => { S.lastRun = id; page1(); try { location.hash = 'trains'; } catch (e) { /* viewer may block */ } }; };
+    if (!run) { $('#app').innerHTML = `<div class="wrap">${backBtn}<p class="note">${esc(s.notFound)}</p></div>`; bind(); return; }
+    const L = S.lines[run.line];
+    try { await loadLines(run); } catch (e) { $('#app').innerHTML = `<div class="wrap">${backBtn}<p class="note">No map data for this line yet.</p></div>`; bind(); return; }
+    let P; try { P = plan(run); } catch (e) { $('#app').innerHTML = `<div class="wrap">${backBtn}<p class="note">${esc(e.message)}</p></div>`; bind(); return; }
+    const { legs, CT } = P, past = run.date < ymd(S.now); run._ct = CT;
+    document.documentElement.dataset.page = '2';
+    const gut = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gutter')) || 20;
+    const nParts = Math.max(...legs.map(g => (g.st.stretches || [1]).length));
+    const W = Math.round(Math.max(280, innerWidth >= 900 ? Math.min(420, (Math.min(innerWidth, 1160) - 2 * gut - 20 * (nParts - 1)) / nParts) : Math.min(innerWidth - 2 * gut, 520)));
+    document.documentElement.style.setProperty('--W', W + 'px');
+    const listItems = CT.order.map(k => { const f = fmt(CT.times[k]), I = CT.info[k], sk = I.sk;
+      return `<li data-i="${k}"${sk ? ` class="sk"${sk.note ? ` title="${esc(sk.note)}"` : ''}` : ''}><span>${esc(I.name)}</span><b>${sk ? esc(s.noStop) : f.t + ' ' + f.ap}</b></li>`; }).join('');
+    // one short line per reason: "No stop at Quincy"
+    const skBy = {}; CT.order.forEach(k => { const r = CT.info[k].sk; if (r) (skBy[r.note || ''] = skBy[r.note || ''] || []).push(CT.info[k].name); });
+    const byN = CT.bypass.length, byNote = byN ? `<span class="sknote" title="${esc(CT.bypass.join(', '))}">${esc(byN > 2 ? s.noStopLoop.replace('{n}', byN) : s.noStopAt + ' ' + CT.bypass.join(', '))}</span>` : '';
+    const skNote = byNote + Object.entries(skBy).map(([n, names]) => `<span class="sknote"${n ? ` title="${esc(n)}"` : ''}>${esc(s.noStopAt)} ${esc(names.join(', '))}</span>`).join('');
+    S.pos = {}; S.tn = 0; S.cur = { run, CT };
+    // legs in travel order; when the maps read upward (train going north), stack them upward too so the trip scrolls one way
+    let up = 0; const blocks = [];
+    legs.forEach((g, k) => { const LL = S.lines[g.run.line];
+      if (k) blocks.push(`<div class="change" style="--lc:${LL.color};--lt:${LL.text}">${esc(s.continuesAs.replace('{line}', LL.label))} · ${esc(g.st.stations[g.T.origin].name)}</div>`);
+      blocks.push(`<div class="leg" style="--lc:${LL.color};--lt:${LL.text}">${tiles(g.run, g.st, g.T, W, g.base)}</div>`); up += S.lastD * g.T.order.length; });
+    const maps = (up < 0 ? blocks.reverse() : blocks).join('');
+    const tf = fmt(hm(run.depart)), tdest = run.toLabel || legsOf(run).slice(-1)[0].to, lg = legsOf(run), L2 = lg.length > 1 ? S.lines[lg[lg.length - 1].line] : null;
+    // compact head (no ticket): line label + date, then time and route, then one muted line with the notes, so the map shows without scrolling
+    const tripHead = `<div class="t1"><span class="lchip">${esc(L.label)}</span>${L2 ? `<span class="lchip" style="background:${L2.color};color:${L2.text}">${esc(L2.label)}</span>` : ''}<span>${esc(dayLabel(run.date))}</span>${past ? `<span class="pst">${esc(s.past)}</span>` : ''}</div>
+      <h1 class="t2" tabindex="-1"><b>${tf.t}</b><small>${tf.ap}</small><span class="rt">${esc(run.from || CT.info[CT.origin].name)} → ${esc(tdest)}</span></h1>`;
+    const sas = santa(run, CT), meta = [run.date <= ymd(S.now) ? '' : `<span id="lnote">${esc(canLive(run) ? s.liveOn.replace('{d}', dayLabel(run.date)) : s.notLive)}</span>`, skNote,
+      sas.map(x => `<span class="santa-t sr">${HAT}${esc(x.text)}</span>`).join(''), run.info ? `<span class="info">${esc(run.info)}</span>` : '',
+      linked(run, 'prev')]
+      .filter(Boolean).join('');
+    document.documentElement.dataset.page = '2';
+    $('#app').innerHTML = `<div class="topbar">${backBtn}<span class="tb-t">${tf.t} ${tf.ap} · ${esc(s.to.toLowerCase())} ${esc(tdest)}</span></div>
+      <div class="wrap p2${up < 0 ? ' up' : ''}" style="--lc:${L.color};--lt:${L.text}">
+      <div class="side"><div class="trip hdr">${tripHead}</div><div class="meta">${meta}</div></div>
+      <div class="tiles">${up < 0 ? linked(run, 'next') + maps : maps + linked(run, 'next')}
+      <details class="stops"><summary>${esc(s.asList)}</summary><ol>${listItems}</ol></details>
+      <footer class="foot"><p>${esc(s.mapCredit)}</p><p>${esc(s.footer)}</p></footer></div></div>`;
+    bind(); scrollTo(0, 0); Track.view('trip'); Track.trip(run, via);
+    $('.stops').addEventListener('toggle', e => { if (e.target.open) Track.send({ e: 'list_open' }); });
+    document.title = `${tf.t} ${tf.ap} ${L.label.charAt(0) + L.label.slice(1).toLowerCase()} to ${tdest} · ${s.appName}`;
+    if (S.navigated) $('.p2 h1').focus({ preventScroll: true }); S.navigated = true;
+    const hdr = $('.p2 .trip'), tb = $('.topbar');
+    if (hdr && tb && 'IntersectionObserver' in window) new IntersectionObserver(([e]) => tb.classList.toggle('scrolled', !e.isIntersecting)).observe(hdr);
+    fitChips(); if (document.fonts) document.fonts.ready.then(fitChips);
+    Live.start(run, CT);
+  }
+
+  // After render: measure real chip widths and keep every chip inside its tile.
+  function fitChips() {
+    document.querySelectorAll('.tile').forEach(t => {
+      const tr = t.getBoundingClientRect();
+      t.querySelectorAll('.chip').forEach(c => {
+        let r = c.getBoundingClientRect();
+        if (c.classList.contains('r') && r.right > tr.right - 4) { c.classList.replace('r', 'l'); r = c.getBoundingClientRect(); }
+        let dx = 0;
+        if (r.right > tr.right - 4) dx = tr.right - 4 - r.right;
+        if (r.left + dx < tr.left + 4) dx = tr.left + 4 - r.left;
+        if (dx) c.style.left = (parseFloat(c.style.left) + dx).toFixed(1) + 'px';
+      });
+    });
+  }
+
+  // chip width estimate in px (same formula as the p2.py prototype)
+  const est = (name, sk) => 50 + 7 * name.length + 16 + (sk ? 22 : 0);
+  const CH = 26, GAP = 6;
+
+  // Page 2 map: the route in a few parts (data: stretches). Each part keeps times right beside their stops.
+  function tiles(run, st, T, W, base = 0) {
+    const sa = santa(S.cur.run, S.cur.CT), on = new Set([...T.order, ...(T.skip || [])]), img = `maps/map_${run.line}_${S.mode}.svg`, a0 = fmt(T.times[T.origin]).ap;
+    // One direction for the whole route: upright parts fix it (north stays up); turned parts turn left or right to match.
+    const G = (st.stretches || [{ mode: 'auto', stations: [0, st.stations.length - 1] }]).map(g => {
+      const full = st.stations.slice(g.stations[0], g.stations[1] + 1), zoom = g.mode === 'inset' || g.mode === 'numbered';
+      const X = p => zoom ? p.x : p.mx ?? p.x, Y = p => zoom ? p.y : p.my ?? p.y, xs = full.map(X), ys = full.map(Y);
+      const rot = !zoom && (g.rotate ?? ((Math.max(...xs) - Math.min(...xs)) > (Math.max(...ys) - Math.min(...ys)) * 1.3 && full.length > 4));
+      const f = full[0], l = full[full.length - 1];
+      return { g, rot, n: full.length, dy: Math.sign(Y(l) - Y(f)), dx: Math.sign(X(l) - X(f)), fixed: !rot && g.mode !== 'numbered' };
+    });
+    let vote = 0; G.forEach(p => { if (p.fixed) vote += p.dy * p.n; });
+    const D = vote < 0 ? -1 : 1;   // +1: route order runs down the page, -1: up
+    S.lastD = D;
+    const parts = G.map(({ g, rot, dx }) => {
+      const idx = []; for (let i = g.stations[0]; i <= g.stations[1]; i++) if (on.has(i)) idx.push(i);
+      if (!idx.length) return null;
+      const ok = i => T.order.includes(i) ? T.order.indexOf(i) : T.skipPos[i];
+      if (g.mode === 'numbered') idx.sort((x, y) => ok(x) - ok(y));
+      const pts = idx.map(i => { const p = st.stations[i]; const sw = sa.find(x => x.at === p.name && x.range); return { i, sk: !!skipRule(run, p.name) || (T.skip || []).includes(i), name: p.shortName || p.name, sw: sw ? sw.range : '', xl: sw ? (sw.range.length + 7) * 7.5 + 10 : 0, x: p.x, y: p.y, mx: p.mx ?? p.x, my: p.my ?? p.y }; });
+      return g.mode === 'inset' || g.mode === 'numbered' ? zoomed(g.mode, pts, W, D * (T.reversed ? -1 : 1) < 0) : part(pts, W, rot, rot && dx !== D);
+    }).filter(Boolean);
+    if (D < 0) parts.reverse();
+    const chip = c => { const f = fmt(T.times[c.p.i]);
+      if (c.p.sk) return `<div class="chip sk${c.cls ? ' ' + c.cls : ''}" data-i="${base + c.p.i}" style="left:${c.left.toFixed(1)}px;top:${c.top.toFixed(1)}px">${c.num ? `<i class="nb">${c.num}</i>` : ''}<b>${esc(S.str.noStop)}</b><span>${esc(c.p.name)}</span></div>`;
+      return `<div class="chip${c.cls ? ' ' + c.cls : ''}${c.p.sw ? ' hs' : ''}${!base && c.p.i === T.origin ? ' o' : ''}" data-i="${base + c.p.i}" data-plan="${f.t} ${f.ap}" style="left:${c.left.toFixed(1)}px;top:${c.top.toFixed(1)}px">${c.num ? `<i class="nb">${c.num}</i>` : ''}<b>${f.t}${f.ap !== a0 ? `<small>${f.ap}</small>` : ''}</b><span>${sa.some(x => x.at === st.stations[c.p.i].name) ? HAT : ''}${esc(c.p.name)}</span>${c.p.sw ? `<em class="sw">${esc(S.str.santaShort || 'Santa')} ${esc(c.p.sw)}</em>` : ''}</div>`; };
+    // track next to a skipped stop: [child station index] whose stored "trk" runs from its parent
+    const segs = []; T.order.forEach((i, k) => { const j = T.order[k + 1]; if (j == null) return;
+      if (!skipRule(run, st.stations[i].name) && !skipRule(run, st.stations[j].name)) return;
+      const ch = (st.stations[j].prev ?? j - 1) === i ? j : i; if (st.stations[ch].trk) segs.push(st.stations[ch].trk); });
+    (T.skip || []).forEach(j => { const a = st.stations[j], b = st.stations[j + 1];
+      if (a.trk && !segs.includes(a.trk)) segs.push(a.trk); if (b && (b.prev ?? j) === j && b.trk && !segs.includes(b.trk)) segs.push(b.trk); });
+    const lt = st.linkTrk || {}, used = (T.links || []).map(([a, b]) => lt[a + '-' + b] || lt[b + '-' + a]).filter(Boolean);
+    const skt = t => { const L = segs.map(g => t.zoom ? g.i : g.m).filter(Boolean); if (!L.length) return '';
+      return `<svg class="skt" viewBox="0 0 746.302 1296.9548" width="746.302" height="1296.9548" style="${t.img}${t.zoom ? ';height:' + (t.zh).toFixed(1) + 'px' : ''}">` +
+        L.map(pts => `<polyline points="${pts.map(q => q.join(',')).join(' ')}"/>`).join('') +
+        used.map(g => t.zoom ? g.i : g.m).filter(Boolean).map(pts => { const P = pts.map(q => q.join(',')).join(' '); return `<polyline class="oe" points="${P}"/><polyline class="on" points="${P}"/>`; }).join('') + '</svg>'; };
+    const t0 = S.tn; S.tn += parts.length; parts.forEach((t, k) => t.chips.forEach(c => { S.pos[base + c.p.i] = { t: t0 + k, x: c.sx, y: c.sy }; }));
+    const html = parts.map((t, k) => `<div class="tile" data-t="${t0 + k}" style="height:${t.h.toFixed(0)}px" aria-hidden="true">
+      <img alt="" src="${img}" style="${t.img}">${skt(t)}
+      ${t.tag ? `<div class="zoom">${t.tag}</div>` : ''}
+      ${t.listTop ? `<div class="lbg" style="top:${t.listTop.toFixed(0)}px"></div>` : ''}
+      ${t.lines ? `<svg class="ldr" width="${W}" height="${t.h.toFixed(0)}">${t.lines}</svg>` : ''}
+      ${t.chips.map(c => (c.dot ? `<i class="dot${!base && c.p.i === T.origin ? ' o' : ''}${c.p.sk ? ' sk' : ''}" style="left:${c.sx.toFixed(1)}px;top:${c.sy.toFixed(1)}px"></i>` : '') +
+        (c.badge ? `<i class="nb map${c.p.sk ? ' sk' : ''}" style="left:${c.sx.toFixed(1)}px;top:${c.sy.toFixed(1)}px">${c.num}</i>` : '') + chip(c)).join('')}</div>`);
+    return `<div class="sr">Map of the route. The same stops and times are in the list below.</div><div class="parts">` +
+      html.join(`<div class="bar" aria-hidden="true">${esc(S.str.continues)}</div>`) + '</div>';
+  }
+
+  const MAG = '<svg width="14" height="14" viewBox="0 0 14 14"><circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.3 9.3L13 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  const ARROW = '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 7h9M7 3l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  // Downtown zoom (inset of the master map): 'inset' = times beside stops, 'numbered' = numbers on map + list below
+  function zoomed(mode, pts, W, upward) {
+    const s = W / 234, x0 = 44, y0 = 966, mh = 284 * s, chips = [];
+    pts.forEach((p, n) => { const sx = (p.x - x0) * s, sy = (p.y - y0) * s;
+      if (mode === 'numbered') chips.push({ p, sx, sy, left: 40, top: mh + 12 + (upward ? pts.length - 1 - n : n) * (CH + 8), cls: 'nl', num: n + 1, badge: true });
+      else chips.push({ p, sx, sy, left: sx, top: sy, cls: sx + 12 + (est(p.name, p.sk) + (p.xl || 0)) > W - 4 ? 'l' : 'r' }); });
+    const h = mode === 'numbered' ? mh + 12 + pts.length * (CH + 8) + 6 : mh;
+    return { h, chips, zoom: true, zh: 1296.9548 * s, listTop: mode === 'numbered' ? mh : 0, tag: MAG + esc(S.str.inset),
+      img: `left:${(-x0 * s).toFixed(1)}px;top:${(-y0 * s).toFixed(1)}px;width:${(746.302 * s).toFixed(1)}px` };
+  }
+
+  // One part of the route. Turned 90 degrees when it is wide (north then points right), stretched lengthwise
+  // when stops are close, then each time is put beside its stop (right, else left, else just below with a short line).
+  function part(pts, W, rot, ccw) {
+    // turned clockwise: north points right; counterclockwise: north points left
+    pts.forEach(p => { p.u = !rot ? p.mx : ccw ? p.my : -p.my; p.v = !rot ? p.my : ccw ? -p.mx : p.mx; });
+    const us = pts.map(p => p.u), vs = pts.map(p => p.v), minU = Math.min(...us), minV = Math.min(...vs);
+    const rw = Math.max(Math.max(...us) - minU, 1), rh = Math.max(Math.max(...vs) - minV, 1);
+    const cw = Math.max(...pts.map(p => est(p.name, p.sk))), ML = 22, MR = cw + 24;
+    const su = Math.min(Math.max(W - ML - MR, 40) / rw, 1.5);
+    // stretch lengthwise so stops that sit one above the other get a chip's height of room
+    const byV = [...pts].sort((a, b) => a.v - b.v); let need = 0;
+    for (let k = 1; k < byV.length; k++) { const dv = byV[k].v - byV[k - 1].v, du = Math.abs(byV[k].u - byV[k - 1].u) * su;
+      if (dv > .5 && du < cw) need = Math.max(need, (CH + GAP) / dv); }
+    const sv = Math.max(su * .6, Math.min(Math.max(need, su * .6), su * 2.6, 4));
+    const U0 = minU - (ML + (W - ML - MR - rw * su) / 2) / su, V0 = minV - (rot ? 52 : 30) / sv;
+    const place = [], dots = pts.map(p => ({ x: (p.u - U0) * su, y: (p.v - V0) * sv }));
+    const hit = (b, self) => place.some(c => !(b.r + 4 <= c.l || c.r + 4 <= b.l || b.b + 4 <= c.t || c.b + 4 <= b.t)) ||
+      dots.some((d, k) => k !== self && d.x > b.l - 7 && d.x < b.r + 7 && d.y > b.t - 7 && d.y < b.b + 7);
+    const chips = []; let lines = '', bottom = rh * sv + 60;
+    byV.forEach(p => {
+      const k = pts.indexOf(p), sx = dots[k].x, sy = dots[k].y, w = (est(p.name, p.sk) + (p.xl || 0)) + 8;
+      const box = (l, t) => ({ l, t, r: l + w, b: t + CH });
+      let b = box(sx + 12, sy - CH / 2), lead = false;
+      if (b.r > W - 4 || hit(b, k)) { const L = box(sx - 12 - w, sy - CH / 2); if (L.l >= 4 && !hit(L, k)) b = L; else {
+        b = box(Math.min(sx + 12, W - 4 - w), sy - CH / 2); while (hit(b, k)) b = box(b.l, b.t + 4); lead = true; } }
+      place.push(b); bottom = Math.max(bottom, b.b + 12);
+      if (lead) lines += `<path d="M${sx.toFixed(1)} ${sy.toFixed(1)}V${(b.t + CH / 2).toFixed(1)}H${b.l}"/>`;
+      chips.push({ p, sx, sy, left: b.l, top: b.t, cls: '', dot: true });
+    });
+    const img = rot ? `left:0;top:0;transform-origin:0 0;transform:translate(${(-U0 * su).toFixed(1)}px,${(-V0 * sv).toFixed(1)}px) scale(${su.toFixed(3)},${sv.toFixed(3)}) rotate(${ccw ? -90 : 90}deg)`
+                    : `left:0;top:0;transform-origin:0 0;transform:translate(${(-U0 * su).toFixed(1)}px,${(-V0 * sv).toFixed(1)}px) scale(${su.toFixed(3)},${sv.toFixed(3)})`;
+    return { h: bottom, chips, lines, img, tag: '' };
+  }
+
+  // ---------- MVP2: where is the train? ----------
+  // The relay (Worker /api/live, or ?live=mock) answers {ok, ageSec, eta: [{staNm, arrT, isApp, isSch, isDly, isFlt, rt, destNm}]} or {ok: false, err}.
+  // States: plan (timetable) · wait (should have left, no live data yet) · live · stale (LAST SEEN, dead reckoning) · arrived.
+  // CTA quirks handled: late starts (nothing until the train runs), lists out of time order or running on into the next trip,
+  // the run number changing line at the end of a trip, and gaps of errors (last good answer is kept and aged, never dropped at once).
+  const Live = (() => {
+    const RT = { red: 'Red', blue: 'Blue', brown: 'Brn', green: 'G', orange: 'Org', purple: 'P', pink: 'Pink', yellow: 'Y' };
+    const STALE = 90, GIVEUP = 900, WAITMAX = 25, LATE = 2, POLL = 30000;
+    let rej = 'none', seenT, R, T, fix, lastDelay, arrived, everLive, timer, poll, lastSeg = -1, kindWas;
+    const now = () => new Date(S.n0 + (Date.now() - S.t0) * S.speed);
+    const minOf = d => d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+    const nameOf = i => T.info[i].cta;
+    const clk = t => +t.slice(11, 13) * 60 + +t.slice(14, 16) + (+t.slice(17, 19) || 0) / 60;   // CTA local time -> minutes after midnight
+    const iso = (date, min) => { const h = Math.floor(min / 60), m = Math.floor(min % 60), sec = Math.round((min % 1) * 60) % 60;
+      return `${date}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`; };
+    const hasLive = () => ['mock', 'replay'].includes(params.get('live')) || (!!S.cfg.liveEndpoint && !!liveOf(R) && liveOf(R).date === ymd(now()));
+
+    function running(run) {
+      if (run.date !== ymd(now())) return false;
+      try { const P = plan(run); if (!P) return false; const t = P.CT, m = minOf(now()); return m >= t.times[t.origin] - 15 && m <= t.times[t.dest] + 5; } catch (e) { return false; }
+    }
+
+    // pretend relay (?live=mock): delay=N running late (default 3), late=N leaves N min late (no data before), age=N data age (s),
+    // wrap=1 whole round trip with the nearest stop listed last, gap=A-B errors from A to B min after leaving, switch=1 line changes at the end,
+    // sch=1 CTA's not-left-yet estimate, fault=1 bad data
+    function mock() {
+      const p = k => params.get(k), late = +(p('late') || 0), delay = +(p('delay') ?? 3), age = +(p('age') ?? 15);
+      const m = minOf(now()) - age / 60, O = T.order, act = i => T.times[i] + late + delay, last = O[O.length - 1], since = m - (T.times[O[0]] + late);
+      const mk = (i, t, sch) => ({ staNm: nameOf(i), arrT: iso(R.date, t), isApp: t - m < 1 ? '1' : '0', isSch: sch, isDly: '0', isFlt: p('fault') ? '1' : '0', rt: RT[T.info[i].line], destNm: legsOf(R).slice(-1)[0].to });
+      const res = o => Promise.resolve(Object.assign({ ageSec: age }, o));
+      if (p('sch')) return res({ ok: true, eta: O.slice(0, 5).map(i => mk(i, act(i), '1')) });
+      if (since < 0) return res({ ok: false, err: 'notrun' });
+      const g = (p('gap') || '').split('-').map(Number); if (g.length === 2 && since >= g[0] && since < g[1]) return res({ ok: false, err: 'cta' });
+      if (p('switch') && m >= act(last)) { const nx = S.runs.find(r => r.id === R.next); return res({ ok: true, eta: [{ staNm: 'Washington/Wabash', arrT: iso(R.date, m + 2), isApp: '0', isSch: '0', isDly: '0', isFlt: '0', rt: RT[nx ? nx.line : 'orange'], destNm: 'Midway' }] }); }
+      let eta = O.filter(i => !T.info[i].sk && act(i) > m).map(i => mk(i, act(i), '0'));
+      if (p('wrap')) { const end = act(last); eta = eta.concat(O.slice(0, -1).reverse().map((i, k) => mk(i, end + 2 + 2 * k, '0'))); eta.push(eta.shift()); }
+      else eta = eta.slice(0, 5);
+      return res({ ok: true, eta });
+    }
+    // ?live=replay&log=<JSON from the Worker's /admin/log ... &format=json>: plays recorded CTA answers back at the page's clock (?now=, ?speed=)
+    let replay;
+    async function replayAnswer() {
+      if (!replay) replay = await getJSON(params.get('log')).catch(() => ({ rows: [] }));
+      const at = iso(R.date, minOf(now())), row = [...(replay.rows || [])].reverse().find(r => r.at <= at);
+      if (!row) return { ok: false, err: 'notrun' };
+      if (row.status !== 200 || !row.body || typeof row.body !== 'object') return { ok: false, err: 'cta' };
+      const c = row.body.ctatt || {}, eta = [].concat(c.eta || []);
+      if ((c.errCd && c.errCd !== '0') || !eta.length) return { ok: false, err: 'notrun' };
+      return { ok: true, ageSec: Math.max(0, (minOf(now()) - clk(c.tmst)) * 60), eta };
+    }
+    function fetchSnap() {
+      if (params.get('live') === 'replay') return replayAnswer();
+      if (params.get('live') === 'mock') return mock();
+      if (!hasLive()) return Promise.resolve(null);
+      return getJSON(S.cfg.liveEndpoint + '?trip=' + encodeURIComponent(R.id)).catch(() => ({ ok: false, err: 'net' }));
+    }
+
+    // relay answer -> {fix} for this trip, or {why} it can't be used. Stops are sorted by time and matched to the trip in order;
+    // anything past our last stop (CTA often lists the return trip) is dropped.
+    function digest(s) {
+      if (!s || !s.ok || !s.eta || !s.eta.length) return { why: (s && s.err) || 'none' };
+      const good = s.eta.filter(e => e.isFlt !== '1'); if (!good.length) return { why: 'fault' };
+      const lines = legsOf(R).map(l => RT[l.line]), nx = R.next && S.runs.find(r => r.id === R.next);
+      const rts = [...new Set(good.map(e => e.rt).filter(Boolean))];
+      if (rts.length && !rts.some(r => lines.includes(r))) return { why: nx && rts.includes(RT[nx.line]) ? 'handoff' : 'line' };
+      // names can repeat on a trip (Blue has two "Western"): take the first occurrence after the last matched stop
+      const O = T.order, idx = {}; O.forEach((i, j) => { (idx[nameOf(i)] = idx[nameOf(i)] || []).push(j); });
+      const kept = [], from = fix ? fix.k - 2 : -1;
+      for (const e of good.filter(e => !e.rt || lines.includes(e.rt)).map(e => Object.assign({}, e, { t: clk(e.arrT) })).sort((a, b) => a.t - b.t)) {
+        const after = kept.length ? kept[kept.length - 1].j : from, j = (idx[e.staNm] || []).find(x => x > after);
+        if (j == null) continue;
+        kept.push(Object.assign(e, { j })); if (j === O.length - 1) break;
+      }
+      if (!kept.length) return { why: 'stop' };
+      if (fix && kept[0].j < fix.k - 1) return { why: 'stop' };            // would jump back 2+ stops: ignore this answer
+      const lk = kept[kept.length - 1];
+      return { fix: { k: kept[0].j, eta: kept, delay: Math.round(lk.t - T.times[O[lk.j]]), sch: kept.every(e => e.isSch === '1'),
+        app: kept[0].isApp === '1', dly: kept[0].isDly === '1', ageSec: +s.ageSec || 0, recv: now().getTime() } };
+    }
+
+    // expected minutes at every stop of the trip from a fix: CTA times where given, planned + delay elsewhere, never going backwards
+    function timeline(f) {
+      const O = T.order, P = j => T.times[O[j]], tl = O.map((_, j) => P(j) + f.delay);
+      f.eta.forEach(e => { tl[e.j] = e.t; });
+      for (let j = f.k - 1; j >= 0; j--) tl[j] = tl[f.k] - (P(f.k) - P(j));
+      for (let j = 1; j < tl.length; j++) tl[j] = Math.max(tl[j], tl[j - 1]);
+      return tl;
+    }
+    const place = (tl, m) => { const L = tl.length - 1; if (m <= tl[0]) return [0, 0]; if (m >= tl[L]) return [L - 1, 1];
+      const j = tl.findIndex((x, n) => n < L && m >= x && m < tl[n + 1]); return j < 0 ? [L - 1, 1] : [j, (m - tl[j]) / Math.max(tl[j + 1] - tl[j], .1)]; };
+
+    function view() {
+      const m = minOf(now()), today = R.date === ymd(now()), O = T.order, L = O.length - 1, P0 = T.times[O[0]];
+      if (!today) return { seg: null, today };
+      const age = fix ? fix.ageSec + (now().getTime() - fix.recv) / 1000 : 1e9;
+      let seg, prog, kind;
+      const tl = fix && !fix.sch ? timeline(fix) : null;
+      if (arrived || (tl && everLive && m >= tl[L])) { kind = 'arrived'; seg = L - 1; prog = 1; }
+      else if (tl && age < GIVEUP) {
+        kind = age > STALE ? 'stale' : 'live'; lastDelay = fix.delay;
+        if (kind === 'live') { seg = Math.max(fix.k - 1, 0); prog = fix.k === 0 ? 0 : Math.min(Math.max((m - tl[seg]) / Math.max(tl[fix.k] - tl[seg], .1), 0), .95); }
+        else [seg, prog] = place(tl, m);                                    // no fresh data: follow CTA's last predicted times
+        if (seg < lastSeg && lastSeg - seg < 2) { seg = lastSeg; prog = 0; }
+      } else if (hasLive() && !everLive && m >= P0 && m < P0 + WAITMAX + (fix && fix.sch ? Math.max(fix.delay, 0) : 0)) {
+        kind = 'wait'; seg = 0; prog = 0;                                   // should have left; hold at the first stop until live data comes
+      } else { kind = 'plan'; [seg, prog] = place(O.map(i => T.times[i] + (lastDelay || 0)), m); }
+      lastSeg = seg;
+      return { seg, prog, kind, age, today, delay: kind === 'plan' ? lastDelay || 0 : fix ? fix.delay : 0 };
+    }
+
+    // scroll the window (not the clipped map part) so the train sits mid-screen
+    function toTrain(smooth) { if (!S.tr || !$('#train')) return; const top = S.tr.tile.getBoundingClientRect().top + S.tr.y;
+      scrollTo({ top: scrollY + top - innerHeight * .45, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' }); }
+    const ctaSmall = () => { const u = ctaUrl(R); return u ? `<small><a href="${esc(u)}" target="_blank" rel="noopener">${esc(S.str.ctaCheck)}</a></small>` : ''; };
+    const ago = s => s < 60 ? `${Math.max(1, Math.round(s / 10) * 10)} s` : `${Math.round(s / 60)} min`;
+    function paint() {
+      if (S.page !== 2) return stop();
+      const V = view(), s = S.str, O = T.order;
+      const note = $('#lnote'); if (note) note.hidden = V.today;   // the banner explains on trip day
+      let tr = $('#train'), bar = $('#tbar');
+      if (V.seg == null || !S.pos) { tr && tr.remove(); bar && bar.remove(); return; }
+      const a = S.pos[O[V.seg]], b = S.pos[O[Math.min(V.seg + 1, O.length - 1)]];
+      if (!a || !b) return;
+      let t = a.t, x, y;
+      if (a.t === b.t) { x = a.x + (b.x - a.x) * V.prog; y = a.y + (b.y - a.y) * V.prog; }
+      else if (V.prog < .5) { x = a.x; y = a.y; } else { t = b.t; x = b.x; y = b.y; }
+      const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI, tile = $(`.tile[data-t="${t}"]`);
+      if (!tr) { tr = document.createElement('div'); tr.id = 'train'; tr.innerHTML = '<svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M-4-6L5 0-4 6"/></svg>'; }
+      const sw = kindWas && kindWas !== V.kind; kindWas = V.kind;
+      tr.className = (sw ? 'glide' : '') + (V.kind === 'live' || (V.kind === 'arrived' && everLive) ? '' : ' guess');   // solid = seen, hollow = guessed
+      if (tr.parentNode !== tile) { tr.classList.add('jump'); tile.appendChild(tr); tr.offsetWidth; }   // first placement / new map part: no slide
+      tr.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+      tr.querySelector('svg').style.transform = `rotate(${ang.toFixed(0)}deg)`;
+      S.tr = { tile, y };
+      requestAnimationFrame(() => tr.classList.remove('jump'));
+      // status banner: one dark panel, the stub word says what kind of information it is
+      if (!bar) { bar = document.createElement('div'); bar.id = 'tbar';
+        bar.innerHTML = `<span class="stub"></span><span class="tx"></span><button type="button" class="go" aria-label="${esc(s.showTrain || 'Show train')}">›</button><span class="sr" role="status"></span>`;
+        bar.onclick = e => { if (e.target.closest('a')) return; Track.send({ e: 'banner_tap', mode: { plan: 'timetable', wait: 'timetable', live: 'live', stale: 'last_seen', arrived: 'live' }[kindWas] || 'timetable' }); toTrain(true); }; document.body.appendChild(bar); }
+      const LC = S.lines[T.info[O[V.seg + 1] ?? O[V.seg]].line]; bar.style.setProperty('--lc', LC.color); bar.style.setProperty('--lt', LC.text);
+      const stopName = i => T.info[i].short, O2 = T.order, dest = stopName(O2[O2.length - 1]);
+      const late = V.delay >= LATE ? s.aboutLate.replace('{n}', V.delay) : s.onTime, hm2 = x => { const f = fmt(Math.round(x)); return f.t + ' ' + f.ap; };
+      let stub, txt;
+      if (V.kind === 'plan') { stub = s.stubTimetable;
+        const m = minOf(now()), t0 = T.times[O[0]], t1 = T.times[O[O.length - 1]];
+        txt = everLive ? `<b>${esc(s.liveLost)}</b>${V.delay >= LATE ? `<small>${esc(late)}</small>` : ''}${ctaSmall()}`
+          : m < t0 && hasLive() ? `<b>${esc(t0 - m > 60 ? s.leavesAtS.replace('{t}', hm2(t0)) : s.leavesInS.replace('{n}', Math.ceil(t0 - m)))}</b><small>${esc(s.goesLive)}</small>`
+          : `<b>${esc(s.notLiveShort)}</b> ` + esc(m < t0 ? (t0 - m > 60 ? s.leavesAt.replace('{t}', hm2(t0)) : s.leavesIn.replace('{n}', Math.ceil(t0 - m))) : m >= t1 ? s.shouldArrived : s.guess); }
+      else if (V.kind === 'wait') { stub = s.stubTimetable;
+        txt = `<b>${esc(s.waitDepart.replace('{t}', hm2(T.times[O[0]])))}</b> ` + esc(fix && fix.sch ? s.expectedLeave.replace('{t}', hm2(fix.eta[0].t)) : s.waitData) + ctaSmall(); }
+      else if (V.kind === 'arrived') { stub = s.stubArrived; const nx = R.next && S.runs.find(r => r.id === R.next), NL = nx && S.lines[nx.line];
+        txt = `${esc(s.arrivedAt)} <b>${esc(dest)}</b>${NL ? `<small>${esc(s.linkNext.replace('{line}', NL.label.charAt(0) + NL.label.slice(1).toLowerCase()).replace('{to}', legsOf(nx).slice(-1)[0].to).replace(' ›', ''))}</small>` : ''}`; }
+      else { const nx = O[fix.k], f = fmt(Math.round(fix.eta[0].t));
+        const lead = fix.app ? s.arriving : s.next, extra = fix.dly ? s.delayed : late;
+        if (V.kind === 'live') { stub = s.stubLive; txt = `${esc(lead)} <b>${esc(stopName(nx))}</b><i class="flap">${f.t}</i><small>${esc(extra)}</small>`; }
+        else { stub = s.stubSeen; txt = `${esc(s.lastSeen)} <b>${ago(V.age)} ${esc(s.ago)}</b><small>${esc(s.estimated)} · ${esc(extra)}</small>`; } }
+      bar.className = 'k-' + V.kind; bar.querySelector('.stub').textContent = stub; bar.querySelector('.tx').innerHTML = txt;
+      const ann = stub + '. ' + bar.querySelector('.tx').textContent.replace(/\d+ (s|min) ago/, '').replace(/Leaves in \d+ min/, '');
+      if (ann !== bar._ann) { bar._ann = ann; bar.querySelector('.sr').textContent = ann; }
+    }
+    async function refresh() { if (document.hidden) return; const d = digest(await fetchSnap());
+      if (d.fix) { fix = d.fix; rej = 'none'; if (!d.fix.sch) everLive = true; }
+      else if (d.why === 'handoff') arrived = true;                       // same run number now on the next line: this trip is done
+      else if (['fault', 'line', 'stop'].includes(d.why)) rej = d.why;     // bad answer: ignored, the last good one is kept
+      paint(); }
+    function start(run, t) { stop(); R = run; T = t; fix = null; lastDelay = 0; arrived = false; everLive = false; lastSeg = -1; kindWas = null; rej = 'none';
+      clearTimeout(seenT); if (run.date === ymd(now())) seenT = setTimeout(() => { if (S.page === 2 && R === run) Track.send({ e: 'live_seen', mode: { plan: 'timetable', wait: 'timetable', live: 'live', stale: 'last_seen', arrived: 'live' }[kindWas] || 'timetable', reason: rej }); }, 30000);
+      S.tr = null; paint(); refresh().then(() => toTrain()); timer = setInterval(paint, 2000); poll = setInterval(refresh, POLL / (S.speed > 1 ? Math.min(S.speed, 10) : 1));
+      document.addEventListener('visibilitychange', refresh); }
+    function stop() { clearInterval(timer); clearInterval(poll); document.removeEventListener('visibilitychange', refresh); const b = $('#tbar'); b && b.remove(); }
+    return { start, stop, running };
+  })();
+
+  boot();
+})();

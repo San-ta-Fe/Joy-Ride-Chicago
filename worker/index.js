@@ -1,0 +1,235 @@
+// Stop by Stop - Cloudflare Worker.
+// Serves the static site (assets) and counts anonymous usage events.
+//   POST /api/hit           one event {e, ...fixed fields}; only allow-listed values are kept
+//   GET  /admin/stats       totals per day (needs ?key=ADMIN_KEY); &format=csv to export, &days=N
+//   GET  /api/live?trip=ID  CTA "follow this train" for the trip's run number (runs.json "live"), at most one CTA call per run per 30 s;
+//                           keeps the last good answer 10 min so short CTA errors don't blank the train. Needs secret CTA_KEY.
+//   GET  /admin/log         raw CTA answers by day and run (needs ?key=); &day=&run= one run; &format=json to export or replay
+//   cron every minute       polls CTA for runs whose trips are in their window (logs, passed times) even if nobody is watching
+//   cron daily              deletes counts older than 400 days, CTA log older than 60 days
+// Privacy: no cookies, no IDs, no IP addresses, no timestamps finer than the day. See claude/usage-analytics.md.
+
+const DAILY = '17 9 * * *';
+const LINES = ['red', 'blue', 'brown', 'green', 'orange', 'pink', 'purple', 'yellow'];
+const MODES = ['timetable', 'live', 'last_seen'];
+const pick = list => v => (list.includes(v) ? v : null);
+const domain = v => (typeof v === 'string' && /^[a-z0-9.-]{0,40}$/.test(v) ? v : null);
+
+// event -> field -> validator (returns the value to keep, or null to drop the whole event)
+export const EVENTS = {
+  view: { page: pick(['list', 'trip']), ref: domain, w: pick(['s', 'm', 'l']) },
+  src: { tag: null },                                    // checked against SRC_TAGS (else "other")
+  trip_open: { line: pick(LINES), when: pick(['past', 'today', '1-7d', '8d+']), via: pick(['list', 'linked', 'direct']) },
+  linked_tap: { from: pick(LINES), to: pick(LINES) },
+  banner_tap: { mode: pick(MODES) },
+  live_seen: { mode: pick(MODES), reason: pick(['none', 'fault', 'line', 'dest', 'stop']) },
+  list_open: {},
+  help_open: {},
+  js_error: { at: v => (typeof v === 'string' && /^[\w.-]{1,30}:\d{1,6}$/.test(v) ? v : null) },
+};
+
+// Returns {event, key} to count, or null to drop. key = "field=value|..." in a fixed order.
+export function clean(body, srcTags = [], country = '') {
+  if (!body || typeof body !== 'object' || !EVENTS[body.e]) return null;
+  const spec = EVENTS[body.e], parts = [];
+  for (const [f, check] of Object.entries(spec)) {
+    let v = body[f];
+    if (body.e === 'src' && f === 'tag') v = typeof v === 'string' && srcTags.includes(v) ? v : 'other';
+    else { v = check(v); if (v === null || v === undefined) return null; }
+    parts.push(`${f}=${v}`);
+  }
+  if (body.e === 'view' && /^[A-Z]{2}$/.test(country)) parts.push(`c=${country}`);
+  return { event: body.e, key: parts.join('|') };
+}
+
+// service day in Chicago time, so a late-evening ride counts on the right day
+export const day = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(d);
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (url.pathname === '/api/hit') {
+      if (req.method !== 'POST') return new Response(null, { status: 405 });
+      const text = await req.text();
+      if (text.length > 400) return new Response(null, { status: 413 });
+      let body; try { body = JSON.parse(text); } catch (e) { return new Response(null, { status: 400 }); }
+      const tags = String(env.SRC_TAGS || '').split(',').map(s => s.trim()).filter(Boolean);
+      const c = clean(body, tags, (req.cf && req.cf.country) || '');
+      if (c && env.DB) {
+        await env.DB.prepare('INSERT INTO counts (day, event, k, n) VALUES (?, ?, ?, 1) ON CONFLICT(day, event, k) DO UPDATE SET n = n + 1')
+          .bind(day(), c.event, c.key).run();
+      }
+      return new Response(null, { status: 204 });
+    }
+    if (url.pathname === '/api/live') return live(url, env);
+    if (url.pathname === '/admin/log') {
+      if (!env.ADMIN_KEY || url.searchParams.get('key') !== env.ADMIN_KEY) return new Response('Not found', { status: 404 });
+      return logPage(url, env);
+    }
+    if (url.pathname === '/admin/stats') {
+      if (!env.ADMIN_KEY || url.searchParams.get('key') !== env.ADMIN_KEY) return new Response('Not found', { status: 404 });
+      const days = Math.min(400, Math.max(1, +url.searchParams.get('days') || 30));
+      const since = day(new Date(Date.now() - days * 864e5));
+      const { results } = await env.DB.prepare('SELECT day, event, k, n FROM counts WHERE day >= ? ORDER BY event, k, day').bind(since).all();
+      if (url.searchParams.get('format') === 'csv') {
+        const q = v => `"${String(v).replace(/"/g, '""')}"`;
+        return new Response('day,event,fields,count\n' + results.map(r => [r.day, r.event, r.k, r.n].map(q).join(',')).join('\n'),
+          { headers: { 'content-type': 'text/csv', 'content-disposition': `attachment; filename="stop-by-stop-counts-${day()}.csv"` } });
+      }
+      return new Response(statsPage(results, days, url.searchParams.get('key')), { headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex' } });
+    }
+    return env.ASSETS.fetch(req);
+  },
+  async scheduled(event, env) {
+    if (event.cron === DAILY) {           // keep counts about 13 months, the CTA log 60 days
+      if (!env.DB) return;
+      await env.DB.prepare('DELETE FROM counts WHERE day < ?').bind(day(new Date(Date.now() - 400 * 864e5))).run();
+      await env.DB.prepare('DELETE FROM cta_log WHERE day < ?').bind(day(new Date(Date.now() - 60 * 864e5))).run();
+      await env.DB.prepare('DELETE FROM passed WHERE day < ?').bind(day(new Date(Date.now() - 400 * 864e5))).run();
+      return;
+    }
+    await pollDue(env);                   // every minute
+  },
+};
+
+function statsPage(rows, days, key) {
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const by = {};
+  for (const r of rows) { const t = (by[r.event] = by[r.event] || {}); t[r.k] = (t[r.k] || 0) + r.n; }
+  const tables = Object.entries(by).map(([ev, t]) => `<h2>${esc(ev)} <small>${Object.values(t).reduce((a, b) => a + b, 0)}</small></h2><table>` +
+    Object.entries(t).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<tr><td>${esc(k || '(all)')}</td><td>${n}</td></tr>`).join('') + '</table>').join('');
+  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Stop by Stop counts</title>
+<style>body{font:16px/1.4 system-ui,sans-serif;background:#F1EBDD;color:#1E1A14;max-width:760px;margin:0 auto;padding:20px}h2{margin:26px 0 6px;font-size:18px}small{color:#5A5143}
+table{border-collapse:collapse;width:100%}td{padding:5px 6px;border-bottom:1px dashed #BDB19A}td:last-child{text-align:right;font-family:monospace}a{color:#1E1A14}</style>
+<h1>Counts, last ${days} days</h1><p>Totals per event and value. No personal data is stored. <a href="?key=${encodeURIComponent(key)}&days=${days}&format=csv">Download CSV (per day)</a> · <a href="?key=${encodeURIComponent(key)}&days=7">7 days</a> · <a href="?key=${encodeURIComponent(key)}&days=30">30 days</a> · <a href="?key=${encodeURIComponent(key)}&days=400">all</a></p>
+${tables || '<p>No counts yet.</p>'}`;
+}
+
+
+// ---------- live relay, CTA log, timer ----------
+const J = (o, ttl = 15) => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json', 'cache-control': `max-age=${ttl}` } });
+const tzOff = ms => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(ms).map(x => [x.type, x.value]));
+  return Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - ms; };
+export const chicagoMs = s => { const g = Date.parse(s + 'Z'); return g - tzOff(g); };            // CTA local "YYYY-MM-DDTHH:MM:SS" -> epoch ms
+export const chiLocal = (ms = Date.now()) => new Date(ms + tzOff(ms)).toISOString().slice(0, 19);  // epoch ms -> Chicago local, same format
+const getAsset = async (env, base, p) => (await env.ASSETS.fetch(new Request(new URL(p, base)))).json();
+// a trip is tracked with its own "live" {run, date}, else its "ctaRun" (or config ctaRun) on the trip's date; "ctaRun": "" turns it off
+const loadRuns = async (env, base) => { const runs = (await getAsset(env, base, '/data/runs.json')).runs || [], cfg = await getAsset(env, base, '/config.json').catch(() => ({}));
+  return runs.map(r => { const rn = r.ctaRun ?? cfg.ctaRun; return r.live || !rn ? r : Object.assign({}, r, { live: { run: String(rn), date: r.date } }); }); };
+const hm = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(s)))].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
+
+// quick flags so odd answers stand out in the log browser
+export function flags(status, j) {
+  if (status !== 200) return 'http:' + status;
+  const c = (j && j.ctatt) || {}, f = [], eta = [].concat(c.eta || []);
+  if (!j) f.push('notjson');
+  if (c.errCd && c.errCd !== '0') f.push('err:' + c.errCd);
+  if (eta.length) {
+    const t = eta.map(e => e.arrT); if (t.some((x, i) => i && x < t[i - 1])) f.push('unsorted');
+    const rts = [...new Set(eta.map(e => e.rt).filter(Boolean))]; if (rts.length > 1) f.push('lines:' + rts.join('+'));
+    if (eta.every(e => e.isSch === '1')) f.push('sched');
+    if (eta.some(e => e.isFlt === '1')) f.push('fault');
+    f.push('n=' + eta.length);
+  }
+  return f.join(' ');
+}
+const ODD = /http:|notjson|unsorted|lines:|fault/;
+
+async function logAnswer(env, rn, trips, src, status, ms, raw, note) {
+  const at = chiLocal(), d = at.slice(0, 10), h = await sha(status + raw.replace(/"tmst":"[^"]*"/, ''));
+  const prev = await env.DB.prepare('SELECT id, hash FROM cta_log WHERE day = ? AND run = ? ORDER BY id DESC LIMIT 1').bind(d, rn).first();
+  if (prev && prev.hash === h) return env.DB.prepare('UPDATE cta_log SET repeats = repeats + 1, last_at = ? WHERE id = ?').bind(at, prev.id).run();
+  return env.DB.prepare('INSERT INTO cta_log (at, last_at, day, run, trips, src, status, ms, hash, note, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(at, at, d, rn, trips, src, status, ms, h, note, raw.slice(0, 30000)).run();
+}
+
+// one CTA call: logged exactly as received, then reduced to what the app needs
+async function callCTA(env, rn, trips, src) {
+  const t0 = Date.now(); let status = 0, raw = '', j = null;
+  try {
+    const r = await fetch(`https://lapi.transitchicago.com/api/1.0/ttfollow.aspx?key=${encodeURIComponent(env.CTA_KEY)}&runnumber=${encodeURIComponent(rn)}&outputType=JSON`);
+    status = r.status; raw = await r.text(); try { j = JSON.parse(raw); } catch (e) { /* kept raw */ }
+  } catch (e) { raw = String(e).slice(0, 200); }
+  if (env.DB) await logAnswer(env, rn, trips, src, status, Date.now() - t0, raw, flags(status, j)).catch(() => {});
+  if (status !== 200 || !j) return { ok: false, err: 'cta' };
+  const c = j.ctatt || {};
+  if (c.errCd && c.errCd !== '0') return { ok: false, err: 'notrun' };          // CTA answers an error when the run is not in service
+  const eta = [].concat(c.eta || []).map(e => ({ staNm: e.staNm, arrT: e.arrT, isApp: e.isApp, isSch: e.isSch, isDly: e.isDly, isFlt: e.isFlt, rt: e.rt, destNm: e.destNm }));
+  return eta.length ? { ok: true, tmstMs: chicagoMs(c.tmst), eta } : { ok: false, err: 'notrun' };
+}
+
+// a station that was listed and due, and is gone from the next answer, has been passed
+async function recordPassed(env, rn, prev, cur) {
+  if (!env.DB || !prev || !prev.ok || !cur.ok) return;
+  const still = new Set(cur.eta.map(e => e.staNm)), now = chiLocal();
+  for (const e of prev.eta) if (!still.has(e.staNm) && e.arrT <= now)
+    await env.DB.prepare('INSERT OR IGNORE INTO passed (day, run, station, at) VALUES (?, ?, ?, ?)').bind(now.slice(0, 10), rn, e.staNm, e.arrT).run();
+}
+
+// latest answer for a run: from the shared store if under 30 s old, else one CTA call (riders and the timer share it)
+async function fresh(env, rn, trips, src) {
+  const t = Date.now(), row = env.DB ? await env.DB.prepare('SELECT * FROM live_cache WHERE run = ?').bind(rn).first() : null;
+  if (row && t - row.now_ms < 30000) return JSON.parse(row.now_data);
+  let d = await callCTA(env, rn, trips, src), keep = d.ok;
+  const last = row && row.last_data && t - row.last_ms < 600000 ? JSON.parse(row.last_data) : null;
+  if (d.ok) await recordPassed(env, rn, last, d).catch(() => {});
+  else if (d.err === 'cta' && last) d = last;                                   // short CTA trouble: serve the last good answer
+  if (env.DB) await env.DB.prepare(`INSERT INTO live_cache (run, now_ms, now_data, last_ms, last_data) VALUES (?1, ?2, ?3, ?2, ?3)
+      ON CONFLICT(run) DO UPDATE SET now_ms = ?2, now_data = ?3, last_ms = CASE WHEN ?4 THEN ?2 ELSE last_ms END, last_data = CASE WHEN ?4 THEN ?3 ELSE last_data END`)
+    .bind(rn, t, JSON.stringify(d), keep ? 1 : 0).run();
+  return d;
+}
+
+async function live(url, env) {
+  const runs = await loadRuns(env, url), run = runs.find(r => r.id === url.searchParams.get('trip'));
+  if (!run || !run.live || !run.live.run) return J({ ok: false, err: 'norun' }, 300);
+  if (run.live.date !== day()) return J({ ok: false, err: 'notoday' }, 300);
+  if (!env.CTA_KEY) return J({ ok: false, err: 'nokey' }, 60);
+  const trips = runs.filter(r => r.live && r.live.run === run.live.run && r.live.date === run.live.date).map(r => r.id).join(',');
+  const d = await fresh(env, run.live.run, trips, 'relay');
+  // age is measured here, on the server clock, so a phone set to another time zone still gets it right
+  return J(d.ok ? { ok: true, ageSec: Math.max(0, Math.round((Date.now() - d.tmstMs) / 1000)), eta: d.eta } : { ok: false, err: d.err }, 10);
+}
+
+// timer: every minute, poll runs whose trips are within 30 min before departure to 150 min after
+export async function pollDue(env, nowMs = Date.now()) {
+  if (!env.CTA_KEY || !env.DB) return 0;
+  const runs = await loadRuns(env, 'https://site.local/'), at = chiLocal(nowMs), today = at.slice(0, 10), m = hm(at.slice(11, 16)), due = {};
+  const dep = r => r.depart ? hm(r.depart) : (r.after && runs.find(x => x.id === r.after) || {}).depart ? hm(runs.find(x => x.id === r.after).depart) : null;
+  for (const r of runs) { const d = dep(r);
+    if (r.live && r.live.run && r.live.date === today && d != null && m >= d - 30 && m <= d + 150) (due[r.live.run] = due[r.live.run] || []).push(r.id); }
+  for (const [rn, ids] of Object.entries(due)) await fresh(env, rn, ids.join(','), 'cron');
+  return Object.keys(due).length;
+}
+
+// log browser: runs by day, one run's answers in order, JSON export (also used by the app's replay mode)
+async function logPage(url, env) {
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const key = url.searchParams.get('key'), d = url.searchParams.get('day'), rn = url.searchParams.get('run'), K = encodeURIComponent(key);
+  const head = t => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(t)}</title>
+<style>body{font:15px/1.4 system-ui,sans-serif;background:#F1EBDD;color:#1E1A14;max-width:980px;margin:0 auto;padding:18px}table{border-collapse:collapse;width:100%}td,th{padding:5px 6px;border-bottom:1px dashed #BDB19A;text-align:left;vertical-align:top}
+.odd{background:#F7D9C4}pre{white-space:pre-wrap;font-size:12px;max-height:340px;overflow:auto;background:#FBF7EC;padding:8px}a{color:#1E1A14}code{font-size:13px}</style><h1>${esc(t)}</h1>`;
+  if (!d || !rn) {
+    const { results } = await env.DB.prepare(`SELECT day, run, MAX(trips) trips, COUNT(*) rows_, SUM(repeats) calls, MIN(at) first, MAX(last_at) last,
+      SUM(CASE WHEN note LIKE '%http:%' OR note LIKE '%notjson%' OR note LIKE '%unsorted%' OR note LIKE '%lines:%' OR note LIKE '%fault%' THEN 1 ELSE 0 END) odd
+      FROM cta_log GROUP BY day, run ORDER BY day DESC, first DESC LIMIT 300`).all();
+    return new Response(head('CTA log') + '<p>Raw CTA answers per run. Rows with odd answers are highlighted. Kept 60 days.</p><table><tr><th>Day</th><th>Run</th><th>Trips</th><th>From–to</th><th>Calls</th><th>Odd</th></tr>' +
+      results.map(r => `<tr class="${r.odd ? 'odd' : ''}"><td>${esc(r.day)}</td><td><a href="?key=${K}&day=${esc(r.day)}&run=${encodeURIComponent(r.run)}">${esc(r.run)}</a></td><td>${esc(r.trips)}</td><td>${esc(r.first.slice(11, 16))}–${esc(r.last.slice(11, 16))}</td><td>${r.calls}</td><td>${r.odd}</td></tr>`).join('') + '</table>',
+      { headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex' } });
+  }
+  const { results } = await env.DB.prepare('SELECT at, last_at, src, status, ms, repeats, note, trips, body FROM cta_log WHERE day = ? AND run = ? ORDER BY id').bind(d, rn).all();
+  const passed = (await env.DB.prepare('SELECT station, at FROM passed WHERE day = ? AND run = ? ORDER BY at').bind(d, rn).all()).results;
+  const parse = b => { try { return JSON.parse(b); } catch (e) { return b; } };
+  if (url.searchParams.get('format') === 'json')
+    return new Response(JSON.stringify({ day: d, run: rn, trips: (results[0] || {}).trips || '', passed, rows: results.map(r => ({ at: r.at, last_at: r.last_at, src: r.src, status: r.status, ms: r.ms, repeats: r.repeats, note: r.note, body: parse(r.body) })) }, null, 1),
+      { headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="cta-${d}-run${rn}.json"` } });
+  const trip = ((results[0] || {}).trips || '').split(',')[0], json = `/admin/log?key=${K}&day=${d}&run=${encodeURIComponent(rn)}&format=json`;
+  return new Response(head(`Run ${rn}, ${d}`) + `<p><a href="?key=${K}">‹ All runs</a> · <a href="${esc(json)}">Download JSON</a>` +
+    (trip && results.length ? ` · <a href="/?live=replay&log=${encodeURIComponent(json)}&now=${esc(results[0].at.slice(0, 16))}&speed=10#run-${encodeURIComponent(trip)}">Replay in the app (10×)</a>` : '') + `</p>` +
+    (passed.length ? `<p>Passed: ${passed.map(p => `${esc(p.station)} ${esc(p.at.slice(11, 16))}`).join(' · ')}</p>` : '') +
+    '<table><tr><th>Time</th><th>×</th><th>HTTP / ms</th><th>Flags</th><th>Answer</th></tr>' +
+    results.map(r => `<tr class="${ODD.test(r.note || '') ? 'odd' : ''}"><td>${esc(r.at.slice(11))}${r.repeats > 1 ? `<br><small>to ${esc(r.last_at.slice(11))}</small>` : ''}<br><small>${esc(r.src)}</small></td><td>${r.repeats}</td><td>${r.status} / ${r.ms}</td><td><code>${esc(r.note)}</code></td>
+      <td><details><summary>${esc(String(r.body).slice(0, 60))}…</summary><pre>${esc(JSON.stringify(parse(r.body), null, 1))}</pre></details></td></tr>`).join('') + '</table>',
+    { headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex' } });
+}

@@ -1,0 +1,25 @@
+# Cloudflare Worker for Stop by Stop. Deploy with:  npx wrangler deploy
+# One-time setup steps are in README.md ("Deploy on Cloudflare").
+name = "stop-by-stop"            # becomes stop-by-stop.<your-account>.workers.dev - pick it before sharing links
+main = "worker/index.js"
+compatibility_date = "2026-11-01"
+
+[assets]
+directory = "."                  # the site itself; files listed in .assetsignore are not served
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "stop-by-stop-counts"
+database_id = "PASTE-THE-ID-FROM-wrangler-d1-create"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["* * * * *", "17 9 * * *"]   # every minute: poll CTA for trips in their window; daily: cleanup (UTC)
+
+# Live trains: set the CTA Train Tracker key as a secret:  npx wrangler secret put CTA_KEY
+# and in config.json set "liveEndpoint": "/api/live". Each trip needs "live": {"run": "830", "date": "YYYY-MM-DD"} in data/runs.json.
+
+[vars]
+# ?src= tags you print on QR codes / use in shared links. Anything else is counted as "other".
+SRC_TAGS = "qr-poster,qr-flyer,facebook,instagram,newsletter,friend"

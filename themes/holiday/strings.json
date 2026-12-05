@@ -1,0 +1,50 @@
+{
+  "earlier": "ALREADY UNWRAPPED",
+  "past": "OPENED",
+  "footer": "Not made or endorsed by the CTA (or Santa).",
+  "santa": "Photo with Santa",
+  "santaShort": "Santa",
+  "noStopAt": "Skipped:",
+  "continuesAs": "SAME TRAIN, NOW {line} LINE",
+  "noStopLoop": "Skipped: {n} Loop stations",
+  "linkNext": "Stay aboard! Same train continues as {line} Line to {to} ›",
+  "linkPrev": "‹ This train started as {line} Line from {from}",
+  "leavesAt": "Leaves at {t}, by the timetable.",
+  "from": "from",
+  "readsUp": "Start at the bottom and read upward.",
+  "appName": "Holiday Trains: Ride 'Em All",
+  "helpTitle": "How to ride 'em all",
+  "close": "Let's ride",
+  "help": [
+    [
+      "Pick a train.",
+      "Tap a ticket to see when it reaches every stop, right on the map."
+    ],
+    [
+      "Find Santa.",
+      "A red Santa tag shows where and when he's taking photos. Not every train has one."
+    ],
+    [
+      "Times are estimates.",
+      "Holiday trains draw a crowd and can run late. Be on the platform a few minutes early."
+    ],
+    [
+      "On the day, it goes live.",
+      "The bar at the bottom shows which you're seeing: {timetable} our estimate, {live} from CTA's tracker. Tap it to jump to the train."
+    ],
+    [
+      "The train icon:",
+      "{seen} seen live, {guess} our best guess."
+    ],
+    [
+      "If live tracking stalls,",
+      "the bar links to CTA's own Train Tracker."
+    ]
+  ],
+  "helpSmall": [
+    "Not made or endorsed by the CTA (or Santa).",
+    "Reindeer not included.",
+    "Map based on the CTA 'L' system map.",
+    "We count visits and taps to improve the site: nothing personal, no cookies."
+  ]
+}

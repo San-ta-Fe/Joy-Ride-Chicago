@@ -1,0 +1,91 @@
+{
+  "appName": "Stop by Stop",
+  "tagline": "Tap a train to see every stop.",
+  "to": "TO",
+  "back": "Trains",
+  "notLive": "Estimated times.",
+  "earlier": "Earlier trips",
+  "past": "PAST",
+  "today": "TODAY",
+  "continues": "CONTINUES BELOW",
+  "inset": "DOWNTOWN, ZOOMED IN",
+  "asList": "Show all stops as a list",
+  "empty": "No trips planned yet.",
+  "notFound": "That trip is not in the schedule.",
+  "helpTitle": "How it works",
+  "help": [
+    [
+      "Pick a train.",
+      "Tap a ticket to see its time at every stop, right on the map."
+    ],
+    [
+      "Times are estimates.",
+      "We work them out from usual travel times between stops, so be on the platform a few minutes early."
+    ],
+    [
+      "On the day, it goes live.",
+      "The bar at the bottom shows which you're seeing: {timetable} our estimate, {live} from CTA's tracker. Tap it to jump to the train."
+    ],
+    [
+      "The train icon:",
+      "{seen} seen live, {guess} our best guess."
+    ],
+    [
+      "If live tracking stalls,",
+      "the bar links to CTA's own Train Tracker."
+    ]
+  ],
+  "close": "Got it",
+  "footer": "Not made or endorsed by the CTA.",
+  "mapCredit": "Map adapted from the CTA 'L' map on Wikimedia Commons (CC BY-SA). See CREDITS.md.",
+  "turned": "MAP TURNED · NORTH",
+  "lastSeen": "Last seen",
+  "ago": "ago",
+  "leavesIn": "Leaves in {n} min, by the timetable.",
+  "arrived": "Arrived",
+  "arriving": "Arriving at",
+  "delayed": "Delayed",
+  "onTheWay": "NOW",
+  "stubTimetable": "TIMETABLE",
+  "stubLive": "LIVE",
+  "stubSeen": "LAST SEEN",
+  "notLiveShort": "Not live.",
+  "guess": "Train position is a guess from the timetable.",
+  "shouldArrived": "Should be there by now, by the timetable.",
+  "next": "Next:",
+  "near": "near",
+  "onTime": "On time",
+  "aboutLate": "About {n} min late",
+  "noStop": "NO STOP",
+  "noStopAt": "No stop at",
+  "continuesAs": "CONTINUES AS {line} LINE",
+  "noStopLoop": "No stop at {n} Loop stations",
+  "linkNext": "Same train continues: {line} Line to {to} ›",
+  "linkPrev": "‹ Same train, started as {line} Line from {from}",
+  "leavesAt": "Leaves at {t}, by the timetable.",
+  "from": "from",
+  "lineWord": "LINE",
+  "stops": "STOPS",
+  "readsUp": "Start at the bottom and read upward.",
+  "waitDepart": "Should have left {t}.",
+  "waitData": "Waiting for live data.",
+  "expectedLeave": "CTA expects it to leave about {t}.",
+  "estimated": "Estimated from the last update",
+  "liveLost": "No live data now. Position from the timetable.",
+  "arrivedAt": "Arrived at",
+  "stubArrived": "ARRIVED",
+  "ctaLink": "See it on CTA Train Tracker ↗",
+  "ctaNote": "CTA's official tracker, train #{run}.",
+  "ctaCheck": "Check CTA Train Tracker ↗",
+  "showTrain": "Show train",
+  "startHere": "START",
+  "liveOn": "Estimated times · live here {d}, once the train leaves.",
+  "leavesInS": "Leaves in {n} min",
+  "leavesAtS": "Leaves at {t}",
+  "goesLive": "Goes live once it's moving.",
+  "helpSmall": [
+    "Not made or endorsed by the CTA.",
+    "Map based on the CTA 'L' system map.",
+    "We count visits and taps to improve the site: nothing personal, no cookies."
+  ]
+}

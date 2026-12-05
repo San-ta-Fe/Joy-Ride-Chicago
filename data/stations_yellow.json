@@ -1,0 +1,66 @@
+{
+ "line": "yellow",
+ "note": "x,y = master map units (inset stations also have mx,my = their place on the main map). offsetMin = minutes from the first station, averaged from CTA Train Tracker predictions (Dec 4 2026, evening); see note_offsets. stretches = the map parts shown on page 2 (keep to 3 or fewer). mode: auto (times beside each stop; the part is turned and/or stretched to fit a phone; add \"rotate\": true/false to force), inset (zoomed Downtown, times beside stops), numbered (zoomed Loop, numbered stops with times listed below). prev = station before this one on a branch.",
+ "stretches": [
+  {
+   "mode": "auto",
+   "stations": [
+    0,
+    2
+   ]
+  }
+ ],
+ "stations": [
+  {
+   "name": "Dempster-Skokie",
+   "x": 312,
+   "y": 166,
+   "offsetMin": 0
+  },
+  {
+   "name": "Oakton-Skokie",
+   "x": 440,
+   "y": 211,
+   "offsetMin": 2,
+   "trk": {
+    "m": [
+     [
+      311.6,
+      165.9
+     ],
+     [
+      341.7,
+      198.0
+     ],
+     [
+      356.9,
+      210.8
+     ],
+     [
+      440.9,
+      210.9
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Howard",
+   "x": 528,
+   "y": 212,
+   "offsetMin": 4,
+   "trk": {
+    "m": [
+     [
+      440.9,
+      210.9
+     ],
+     [
+      520.9,
+      210.9
+     ]
+    ]
+   }
+  }
+ ],
+ "note_offsets": "No live data (1 train in service); offsets are still SAMPLE values."
+}

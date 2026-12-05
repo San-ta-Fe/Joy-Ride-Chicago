@@ -1,0 +1,584 @@
+{
+ "line": "pink",
+ "note": "x,y = master map units (inset stations also have mx,my = their place on the main map). offsetMin = minutes from the first station, averaged from CTA Train Tracker predictions (Dec 4 2026, evening); see note_offsets. stretches = the map parts shown on page 2 (keep to 3 or fewer). mode: auto (times beside each stop; the part is turned and/or stretched to fit a phone; add \"rotate\": true/false to force), inset (zoomed Downtown, times beside stops), numbered (zoomed Loop, numbered stops with times listed below). prev = station before this one on a branch. links: extra track connections [station index, station index, minutes] (the Loop), used to find the quickest path.",
+ "stretches": [
+  {
+   "mode": "auto",
+   "stations": [
+    0,
+    13
+   ]
+  },
+  {
+   "mode": "numbered",
+   "stations": [
+    14,
+    20
+   ]
+  }
+ ],
+ "stations": [
+  {
+   "name": "54th/Cermak",
+   "x": 147,
+   "y": 853,
+   "offsetMin": 0
+  },
+  {
+   "name": "Cicero",
+   "x": 187,
+   "y": 853,
+   "offsetMin": 3,
+   "trk": {
+    "m": [
+     [
+      147.4,
+      852.8
+     ],
+     [
+      187.4,
+      853.0
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Kostner",
+   "x": 227,
+   "y": 853,
+   "offsetMin": 7,
+   "trk": {
+    "m": [
+     [
+      187.4,
+      853.0
+     ],
+     [
+      227.4,
+      853.1
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Pulaski",
+   "x": 267,
+   "y": 853,
+   "offsetMin": 8,
+   "trk": {
+    "m": [
+     [
+      227.4,
+      853.1
+     ],
+     [
+      267.4,
+      853.2
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Central Park",
+   "x": 307,
+   "y": 853,
+   "offsetMin": 10,
+   "trk": {
+    "m": [
+     [
+      267.4,
+      853.2
+     ],
+     [
+      307.4,
+      853.3
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Kedzie",
+   "x": 347,
+   "y": 853,
+   "offsetMin": 12,
+   "trk": {
+    "m": [
+     [
+      307.4,
+      853.3
+     ],
+     [
+      347.4,
+      853.4
+     ]
+    ]
+   }
+  },
+  {
+   "name": "California",
+   "x": 387,
+   "y": 853,
+   "offsetMin": 14,
+   "trk": {
+    "m": [
+     [
+      347.4,
+      853.4
+     ],
+     [
+      387.4,
+      853.6
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Western",
+   "x": 427,
+   "y": 853,
+   "offsetMin": 15,
+   "trk": {
+    "m": [
+     [
+      387.4,
+      853.6
+     ],
+     [
+      427.4,
+      853.7
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Damen",
+   "x": 467,
+   "y": 853,
+   "offsetMin": 17,
+   "trk": {
+    "m": [
+     [
+      427.4,
+      853.7
+     ],
+     [
+      467.4,
+      853.8
+     ]
+    ]
+   }
+  },
+  {
+   "name": "18th",
+   "x": 491,
+   "y": 838,
+   "offsetMin": 19,
+   "trk": {
+    "m": [
+     [
+      467.4,
+      853.8
+     ],
+     [
+      479.4,
+      853.8
+     ],
+     [
+      488.8,
+      850.8
+     ],
+     [
+      491.5,
+      847.8
+     ],
+     [
+      491.9,
+      837.9
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Polk",
+   "x": 491,
+   "y": 817,
+   "offsetMin": 21,
+   "trk": {
+    "m": [
+     [
+      491.9,
+      837.9
+     ],
+     [
+      492.2,
+      817.9
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Ashland",
+   "x": 528,
+   "y": 745,
+   "offsetMin": 25,
+   "trk": {
+    "m": [
+     [
+      492.2,
+      817.9
+     ],
+     [
+      492.9,
+      759.9
+     ],
+     [
+      500.3,
+      750.5
+     ],
+     [
+      505.3,
+      747.3
+     ],
+     [
+      527.3,
+      747.0
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Morgan",
+   "x": 547.7,
+   "y": 744.6,
+   "offsetMin": 27,
+   "trk": {
+    "m": [
+     [
+      527.3,
+      747.0
+     ],
+     [
+      547.3,
+      746.9
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Clinton",
+   "x": 568,
+   "y": 745,
+   "offsetMin": 29,
+   "trk": {
+    "m": [
+     [
+      547.3,
+      746.9
+     ],
+     [
+      567.3,
+      746.7
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Clark/Lake",
+   "x": 133,
+   "y": 1015,
+   "inset": true,
+   "offsetMin": 32,
+   "mx": 619.2,
+   "my": 745.0,
+   "trk": {
+    "m": [
+     [
+      567.3,
+      746.7
+     ],
+     [
+      619.2,
+      745.0
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Washington/Wabash",
+   "x": 250.7,
+   "y": 1083.4,
+   "inset": true,
+   "offsetMin": 35,
+   "mx": 644.4,
+   "my": 759.9,
+   "trk": {
+    "m": [
+     [
+      619.2,
+      745.0
+     ],
+     [
+      637.2,
+      745.2
+     ],
+     [
+      644.4,
+      751.9
+     ],
+     [
+      644.4,
+      759.9
+     ]
+    ],
+    "i": [
+     [
+      132.7,
+      1010.1
+     ],
+     [
+      218.7,
+      1012.0
+     ],
+     [
+      251.1,
+      1041.3
+     ],
+     [
+      251.1,
+      1083.3
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Adams/Wabash",
+   "x": 251,
+   "y": 1148,
+   "inset": true,
+   "offsetMin": 36,
+   "mx": 644.4,
+   "my": 775.9,
+   "trk": {
+    "m": [
+     [
+      644.4,
+      759.9
+     ],
+     [
+      644.4,
+      775.9
+     ]
+    ],
+    "i": [
+     [
+      251.1,
+      1083.3
+     ],
+     [
+      251.1,
+      1147.3
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Harold Washington Library",
+   "x": 189,
+   "y": 1205,
+   "inset": true,
+   "shortName": "Library",
+   "offsetMin": 39,
+   "mx": 631.3,
+   "my": 787.8,
+   "trk": {
+    "m": [
+     [
+      644.4,
+      775.9
+     ],
+     [
+      643.3,
+      787.1
+     ],
+     [
+      631.3,
+      787.8
+     ]
+    ],
+    "i": [
+     [
+      251.1,
+      1147.3
+     ],
+     [
+      250.9,
+      1181.3
+     ],
+     [
+      244.3,
+      1193.4
+     ],
+     [
+      235.9,
+      1198.7
+     ],
+     [
+      226.4,
+      1201.5
+     ],
+     [
+      188.4,
+      1202.8
+     ]
+    ]
+   }
+  },
+  {
+   "name": "LaSalle/Van Buren",
+   "x": 129,
+   "y": 1205,
+   "inset": true,
+   "offsetMin": 40,
+   "mx": 617.4,
+   "my": 787.3,
+   "trk": {
+    "m": [
+     [
+      631.3,
+      787.8
+     ],
+     [
+      617.4,
+      787.3
+     ]
+    ],
+    "i": [
+     [
+      188.4,
+      1202.8
+     ],
+     [
+      128.4,
+      1201.2
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Quincy",
+   "x": 86,
+   "y": 1137,
+   "inset": true,
+   "offsetMin": 41,
+   "mx": 608.7,
+   "my": 773.7,
+   "trk": {
+    "m": [
+     [
+      617.4,
+      787.3
+     ],
+     [
+      609.5,
+      781.5
+     ],
+     [
+      608.7,
+      773.7
+     ]
+    ],
+    "i": [
+     [
+      128.4,
+      1201.2
+     ],
+     [
+      118.8,
+      1198.7
+     ],
+     [
+      108.3,
+      1192.9
+     ],
+     [
+      90.3,
+      1174.3
+     ],
+     [
+      87.1,
+      1167.2
+     ],
+     [
+      86.8,
+      1137.2
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Washington/Wells",
+   "x": 86,
+   "y": 1084,
+   "inset": true,
+   "offsetMin": 42,
+   "mx": 608.6,
+   "my": 761.7,
+   "trk": {
+    "m": [
+     [
+      608.7,
+      773.7
+     ],
+     [
+      608.6,
+      761.7
+     ]
+    ],
+    "i": [
+     [
+      86.8,
+      1137.2
+     ],
+     [
+      86.4,
+      1083.2
+     ]
+    ]
+   }
+  }
+ ],
+ "note_offsets": "Averaged from live predictions. State/Lake (closed long term) is removed from this line and the maps; neighbours keep their measured times.",
+ "links": [
+  [
+   20,
+   13,
+   3
+  ]
+ ],
+ "linkTrk": {
+  "20-13": {
+   "m": [
+    [
+     608.6,
+     761.7
+    ],
+    [
+     607.6,
+     750.2
+    ],
+    [
+     598.1,
+     747.4
+    ],
+    [
+     596.5,
+     744.8
+    ],
+    [
+     568,
+     745
+    ]
+   ]
+  }
+ }
+}

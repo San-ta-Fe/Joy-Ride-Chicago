@@ -1,0 +1,304 @@
+/* Stop by Stop - base styles. Colors and fonts are CSS variables so a theme can swap them. */
+:root {
+  --bg: #F1EBDD; --ink: #1E1A14; --muted: #5A5143; --tk: #FBF7EC; --perf: #BDB19A;
+  --f-head: 'IBM Plex Sans Condensed', 'Arial Narrow', Arial, sans-serif;
+  --f-mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+  --f-body: 'Atkinson Hyperlegible', Arial, sans-serif;
+  --radius: 6px; --W: 350px; --gutter: 20px;
+}
+:root.night { --bg: #1B1712; --ink: #F1EBDD; --muted: #B9AE98; --tk: #2A241C; --perf: #6B5F4D; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { font: 400 17px/1.4 var(--f-body); -webkit-text-size-adjust: 100%; }
+button, a { font: inherit; color: inherit; }
+a { text-decoration: none; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.decor { display: none; }
+.rule { height: 12px; border-bottom: 2px dashed var(--perf); }
+.wrap { max-width: calc(var(--W) + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter) 28px; }
+
+/* ---------- page 1 ---------- */
+.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 24px 0 20px; }
+.top h1 { margin: 0; font: 700 34px/1 var(--f-head); letter-spacing: -.01em; }
+.top p { margin: 6px 0 0; color: var(--muted); }
+.qbtn { flex: none; width: 48px; height: 48px; border: 0; border-radius: var(--radius); background: var(--ink); color: var(--bg); font: 700 26px/1 var(--f-head); cursor: pointer; }
+.list { display: grid; gap: 14px; }
+
+.ticket { position: relative; display: flex; min-height: 96px; border-radius: var(--radius); background: var(--tk); color: var(--ink); }
+.ticket .body { flex: 1; min-width: 0; padding: 14px clamp(10px, 3.5vw, 16px); }
+.ticket .date { font: 700 clamp(26px, 8.6vw, 34px)/1 var(--f-head); letter-spacing: -.01em; white-space: nowrap; }
+.ticket .dest { margin-top: 10px; display: flex; align-items: baseline; gap: 8px; }
+.ticket .dest small { font: 700 13px/1 var(--f-mono); letter-spacing: .06em; color: var(--muted); }
+.ticket .dest span { font: 700 22px/1.1 var(--f-head); overflow-wrap: anywhere; }
+.ticket .tag { display: inline-block; margin-left: 8px; padding: 3px 6px; border-radius: 3px; background: var(--ink); color: var(--bg); font: 700 12px/1 var(--f-mono); letter-spacing: .08em; vertical-align: 6px; }
+.stub { position: relative; flex: none; width: clamp(100px, 30vw, 124px); border-left: 2px dashed var(--perf); display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--lc); color: var(--lt); border-radius: 0 var(--radius) var(--radius) 0; }
+.stub .ln { font: 700 13px/1 var(--f-mono); letter-spacing: .1em; margin-bottom: 5px; }
+.stub .t { font: 700 28px/1 var(--f-mono); letter-spacing: -.03em; }
+.stub .ap { font: 700 13px/1 var(--f-mono); margin-top: 4px; }
+.stub::before, .stub::after { content: ''; position: absolute; left: -11px; width: 20px; height: 20px; border-radius: 50%; background: var(--bg); }
+.stub::before { top: -10px; } .stub::after { bottom: -10px; }
+a.ticket { cursor: pointer; transition: transform .1s; }
+a.ticket:active { transform: scale(.98); }
+
+.earlier { margin-top: 22px; }
+.earlier summary { list-style: none; display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 14px; border-radius: var(--radius); border: 2px dashed var(--perf); color: var(--muted); font: 700 15px var(--f-mono); letter-spacing: .06em; cursor: pointer; }
+.earlier summary::-webkit-details-marker { display: none; }
+.earlier summary::after { content: '+'; font-size: 22px; }
+.earlier[open] summary::after { content: '\2212'; }
+.earlier .list { margin-top: 14px; }
+.ticket.past { opacity: .55; }
+.stamp { position: absolute; right: calc(clamp(100px, 30vw, 124px) + 12px); top: 50%; transform: translateY(-50%) rotate(-8deg); padding: 4px 8px; border: 2.5px solid var(--muted); border-radius: 4px; color: var(--muted); font: 700 15px/1 var(--f-mono); letter-spacing: .12em; }
+
+.foot { margin-top: 28px; text-align: center; font-size: 14px; color: var(--muted); }
+.foot p { margin: 4px 0; }
+
+/* photo with Santa (holiday): a ribbon along the bottom of the whole ticket */
+.ticket.has-santa { padding-bottom: 26px; }
+.santa { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: 0 0 var(--radius) var(--radius); background: #C60C30; color: #fff; white-space: nowrap; overflow: hidden; box-shadow: 0 -2px 0 #fff4; }
+.santa b { flex: none; font: 700 15px/1 var(--f-head); }
+.santa span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 700 13px/1 var(--f-mono); }
+.santa .hat { flex: none; color: #1E1A14; }
+.chip span .hat { margin-right: 5px; color: var(--ink); }
+
+/* help card */
+.modal { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding: 16px; background: rgba(0,0,0,.45); z-index: 10; }
+.modal[hidden] { display: none; }
+.card { width: 100%; max-width: 420px; max-height: 90vh; overflow: auto; padding: 22px 20px 20px; border-radius: 10px; background: var(--tk); color: var(--ink); }
+.card h2 { margin: 0 0 10px; font: 700 28px/1.1 var(--f-head); }
+.card p { margin: 0 0 12px; }
+.card button { width: 100%; height: 52px; margin-top: 6px; border: 0; border-radius: var(--radius); background: var(--ink); color: var(--bg); font: 700 20px var(--f-head); cursor: pointer; }
+
+/* ---------- page 2 ---------- */
+.back { display: inline-flex; align-items: center; gap: 6px; height: 48px; margin-top: 24px; padding: 0 16px 0 12px; border: 0; border-radius: 4px; background: var(--ink); color: var(--bg); font: 700 18px var(--f-head); cursor: pointer; }
+.hdr { margin-top: 16px; }
+.note { margin: 12px 0 16px; color: var(--muted); }
+.tile { position: relative; overflow: hidden; width: var(--W); max-width: 100%; border-radius: var(--radius); background: var(--bg); }
+.tile img { position: absolute; width: 746.302px; max-width: none; pointer-events: none; user-select: none; }
+.chip { position: absolute; display: flex; height: 26px; border-radius: 4px; overflow: hidden; box-shadow: 0 0 0 1.5px var(--perf); white-space: nowrap; }
+.chip b { display: flex; align-items: center; padding: 0 7px; background: var(--lc); color: var(--lt); font: 700 14px var(--f-mono); }
+.chip b small { margin-left: 2px; font-size: 10px; }
+.chip span { display: flex; align-items: center; padding: 0 8px; background: var(--tk); color: var(--ink); font: 700 15px var(--f-head); }
+.chip.o span { background: var(--ink); color: var(--bg); }
+.chip.r { transform: translate(12px, -50%); }
+.chip.l { transform: translate(calc(-100% - 12px), -50%); }
+.chip.ra { transform: translateX(-100%); }
+.chip.nl { box-shadow: none; overflow: visible; }
+.chip.nl b, .chip.nl span { box-shadow: 0 0 0 1.5px var(--perf); }
+.nb { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: 1px 8px 0 -32px; border-radius: 50%; background: var(--ink); color: var(--bg); font: 700 13px/1 var(--f-mono); font-style: normal; }
+.nb.map { position: absolute; z-index: 1; margin: -12px 0 0 -12px; box-shadow: 0 0 0 2px var(--lc); }
+.lbg { position: absolute; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 2px dashed var(--perf); }
+.ldr { position: absolute; left: 0; top: 0; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+.stem { position: absolute; width: 3px; background: var(--ink); }
+.dot { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 2.5px solid var(--ink); background: var(--tk); }
+.dot.o { background: var(--ink); }
+.north { position: absolute; right: 8px; top: 8px; display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 4px; background: var(--ink); color: var(--bg); font: 700 13px var(--f-mono); }
+.ldr path { stroke-width: 1.5; }
+.bar { display: flex; align-items: center; justify-content: center; height: 30px; margin: 8px 0; border-top: 2px dashed var(--perf); border-bottom: 2px dashed var(--perf); color: var(--muted); font: 700 13px var(--f-mono); letter-spacing: .08em; }
+.zoom { position: absolute; left: 10px; top: 10px; display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 4px; background: var(--ink); color: var(--bg); font: 700 13px var(--f-mono); letter-spacing: .06em; z-index: 2; }
+.stops { margin-top: 18px; }
+.stops summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+.stops ol { margin: 0; padding: 0; list-style: none; }
+.stops li { display: flex; justify-content: space-between; padding: 10px 4px; border-bottom: 1px dashed var(--perf); font: 700 17px var(--f-head); }
+.stops li b { font: 700 16px var(--f-mono); }
+
+/* ---------- desktop (>= 900px) ---------- */
+@media (min-width: 900px) {
+  .parts { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+  .parts .bar { display: none; }
+  .wrap.p1 { max-width: 1160px; }
+  .p1 .list { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 18px; }
+  .p1 .top h1 { font-size: 44px; }
+  .p1 .list .ticket { min-height: 122px; }
+  .p1 .card { align-self: center; }
+  .modal { align-items: center; }
+  .wrap.p2 { max-width: 1160px; }
+  .p2 .side { display: block; }
+  .p2 .side .note { margin: 0 0 8px; }
+}
+
+/* ---------- MVP2: train + status banner (style B: flat panels, no outlines; map chips unchanged) ---------- */
+.back { background: transparent; color: var(--ink); padding: 0 8px 0 0; font-size: 22px; }
+#train { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 5; pointer-events: none; transition: transform 2s linear; }
+#train.glide { transition: transform 1.5s ease-in-out; }
+#train.jump { transition: none; }
+#train svg { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%; background: var(--ink);
+  box-shadow: 0 0 0 3px var(--bg); overflow: visible; }
+#train path { fill: var(--lc); }
+#tbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: stretch; width: 100%; min-height: 88px;
+  margin: 0; padding: 0 0 env(safe-area-inset-bottom); border: 0; border-radius: 0; background: var(--ink); color: var(--bg);
+  font: 17px/1.3 var(--f-body); text-align: left; cursor: pointer; }
+#tbar .stub { flex: none; width: 44px; display: flex; align-items: center; justify-content: center; writing-mode: vertical-rl; transform: rotate(180deg);
+  background: #565A5C; color: #fff; font: 700 12px/1 var(--f-mono); letter-spacing: .1em; border-left: 2px dashed var(--perf); }
+#tbar.k-live .stub { background: var(--lc); color: var(--lt); }
+#tbar .tx { flex: 1; align-self: center; padding: 12px 12px 12px 14px; }
+#tbar .tx b { font-weight: 700; }
+#tbar .tx small { display: block; margin-top: 3px; font-size: 15px; opacity: .8; }
+#tbar .flap { display: inline-block; margin-left: 6px; padding: 1px 5px; border-radius: 2px; background: var(--bg); color: var(--ink);
+  font: 700 17px/1.2 var(--f-mono); font-style: normal; font-variant-numeric: tabular-nums; }
+#tbar .go { flex: none; align-self: center; padding: 0 16px 0 4px; font: 700 30px/1 var(--f-head); }
+@media (min-width: 900px) { #tbar { left: 50%; right: auto; width: 560px; transform: translateX(-50%); border-radius: 6px 6px 0 0; } }
+.p2 .tiles { padding-bottom: 100px; }
+.ticket .tag.run { background: #009B3A; color: #fff; }
+@media (prefers-reduced-motion: reduce) { #train, #train.glide { transition: none; } }
+/* skipped stop (data/skips.json): sign-grey panel, name stays readable */
+.chip.sk b { background: #565A5C; color: #fff; font-size: 12px; letter-spacing: .06em; }
+.chip.sk span { color: var(--muted); font-weight: 400; }
+.dot.sk { border-color: var(--muted); background: var(--bg); }
+.stops li.sk span, .stops li.sk b { color: var(--muted); }
+.stops li.sk b { font-size: 13px; letter-spacing: .06em; }
+.sknote { margin: 12px 0 0; padding: 10px 12px; border-radius: 4px; background: #565A5C; color: #fff; }
+/* grey track next to a skipped stop (same colour as other lines' track on the map, from tools/gen.py) */
+:root { --trk-off: rgb(214,205,187); } :root.night { --trk-off: rgb(62,55,44); }
+.skt { position: absolute; max-width: none; pointer-events: none; overflow: visible; }
+.skt polyline { fill: none; stroke: var(--trk-off); stroke-width: 13; stroke-linecap: butt; stroke-linejoin: round; }
+.dot.sk { border-color: var(--muted); background: var(--trk-off); }
+.nb.map.sk { background: var(--trk-off); color: var(--muted); box-shadow: 0 0 0 2px var(--muted); }
+/* calmer notes under the ticket: "not live" in plain ink first, skipped stops as one short muted line */
+.p2 .side #lnote { margin: 10px 0 0; color: var(--ink); }
+.sknote { margin: 6px 0 14px; padding: 0; border-radius: 0; background: none; color: var(--muted); font-size: 15px; }
+.sknote::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 2px; background: #565A5C; vertical-align: 0; }
+.p2 .side #lnote[hidden] + .sknote { margin-top: 10px; }
+:root[data-theme="holiday"] .sknote::before { background: #C60C30; border-radius: 50%; }
+/* trips that continue on another line: second line as a band on the ticket stub, and a divider between the line maps */
+.stub.two { padding-bottom: 18px; }
+.stub .ln2 { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 0 3px; text-align: center; font: 700 11px/1 var(--f-mono); letter-spacing: .08em; border-radius: 0 0 var(--radius) 0; }
+.change { display: flex; align-items: center; justify-content: center; min-height: 34px; margin: 10px 0; padding: 0 10px; border-radius: 4px; background: var(--lc); color: var(--lt); font: 700 13px var(--f-mono); letter-spacing: .06em; text-align: center; }
+.p2 .side .note.info { margin-top: 6px; color: var(--muted); font-size: 15px; }
+/* shortcut track the train uses, redrawn in line colour over greyed track (night maps have a cream edge) */
+.skt polyline.on { stroke: var(--lc); stroke-width: 9; stroke-linecap: round; }
+.skt polyline.oe { stroke: transparent; stroke-width: 12; stroke-linecap: round; }
+:root.night .skt polyline.oe { stroke: #F1EBDD; }
+/* same train on the next line: flat line-colour panel link */
+.linked { display: block; margin: 10px 0 0; padding: 10px 12px; border-radius: 4px; background: var(--lc); color: var(--lt); font: 700 16px/1.25 var(--f-head); }
+.linked.prev { background: transparent; color: var(--ink); padding: 4px 0; font: 400 15px var(--f-body); text-decoration: underline; text-underline-offset: 3px; }
+/* ticket: departure time is the headline, start station right under it, TO destination, date as a small label */
+.ticket .body { padding: 12px clamp(10px, 3.5vw, 16px) 12px; }
+.ticket .date { font: 700 14px/1 var(--f-mono); letter-spacing: .04em; color: var(--muted); white-space: nowrap; }
+.ticket .date .tag { vertical-align: 1px; margin-left: 6px; }
+.ticket .when { margin-top: 8px; display: flex; align-items: baseline; gap: 5px; }
+.ticket .when b { font: 700 clamp(34px, 10vw, 40px)/1 var(--f-mono); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.ticket .when small { font: 700 15px var(--f-mono); }
+.ticket .from { margin-top: 3px; font-size: 15px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ticket .dest { margin-top: 8px; }
+.stub { width: clamp(78px, 22vw, 96px); }
+.stub .ln { font: 700 14px/1 var(--f-mono); letter-spacing: .08em; margin: 0; }
+.stub .lnw { margin-top: 4px; font: 700 10px/1 var(--f-mono); letter-spacing: .12em; opacity: .8; }
+.stamp { right: calc(clamp(78px, 22vw, 96px) + 12px); }
+@media (min-width: 900px) { .p1 .list .ticket { min-height: 168px; } }
+/* day divider between tickets: mono label on a dashed rule, like the "continues below" bars */
+.list h2.day { display: flex; align-items: center; gap: 8px; margin: 14px 0 -4px; font: 700 14px/1 var(--f-mono); letter-spacing: .06em; color: var(--muted); text-transform: uppercase; }
+.list h2.day:first-child { margin-top: 0; }
+.list h2.day::after { content: ''; flex: 1; border-top: 2px dashed var(--perf); }
+.list h2.day .tag { margin: 0; padding: 3px 6px; border-radius: 3px; background: var(--ink); color: var(--bg); font: 700 12px/1 var(--f-mono); letter-spacing: .08em; }
+.ticket .when .tag { align-self: center; margin-left: 6px; }
+.ticket .when { margin-top: 0; }
+:root[data-theme="holiday"] .list h2.day::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #C60C30; flex: none; }
+@media (min-width: 900px) { .p1 .list h2.day { grid-column: 1 / -1; margin: 10px 0 -6px; } .p1 .list .ticket { min-height: 146px; } }
+/* holiday: the running ticket glows like the string lights instead of a NOW label (label kept for screen readers) */
+:root[data-theme="holiday"] .ticket.go { animation: tkglow 2.6s ease-in-out infinite alternate; }
+:root[data-theme="holiday"] .ticket.go .when .tag.run { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:root { --glow: 230, 140, 20; } :root.night { --glow: 255, 196, 61; }
+@keyframes tkglow { from { box-shadow: 0 0 8px 2px rgba(var(--glow), .4); } to { box-shadow: 0 0 24px 9px rgba(var(--glow), .75); } }
+@media (prefers-reduced-motion: reduce) { :root[data-theme="holiday"] .ticket.go { animation: none; box-shadow: 0 0 18px 6px rgba(var(--glow), .6); } }
+/* day divider: bigger and in ink so it catches the eye while scrolling */
+.list h2.day { font-size: 19px; color: var(--ink); margin-top: 22px; }
+.list h2.day .tag { font-size: 13px; padding: 4px 7px; }
+.list h2.day::after { border-top-width: 2.5px; }
+/* stub as the tap cue: line name, sign-style arrow, stop count */
+.stub .arw { margin: 8px 0 4px; }
+.stub .ns { font: 700 10px/1 var(--f-mono); letter-spacing: .1em; opacity: .85; }
+.p2 .hdr .stub .arw, .p2 .hdr .stub .ns { display: none; }
+/* trip page: slim bar pinned to the top so "‹ Trains" is always there; shows the trip once the ticket scrolls away */
+.topbar { position: sticky; top: 0; z-index: 8; display: flex; align-items: center; gap: 12px; padding: 4px var(--gutter); background: var(--bg); border-bottom: 2px dashed transparent; }
+.topbar.scrolled { border-bottom-color: var(--perf); }
+.topbar .back { margin: 0; height: 44px; }
+.topbar .tb-t { margin-left: auto; font: 700 15px var(--f-mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity .2s; }
+.topbar.scrolled .tb-t { opacity: 1; }
+:root[data-theme="holiday"] .topbar { padding-left: 40px; padding-right: 40px; }
+@media (min-width: 900px) { .topbar { padding-left: max(var(--gutter), calc((100vw - 1160px) / 2)); padding-right: max(var(--gutter), calc((100vw - 1160px) / 2)); } }
+@media (prefers-reduced-motion: reduce) { .topbar .tb-t { transition: none; } }
+/* trip page head: no ticket, two compact lines + one muted line of notes */
+.p2 .trip { margin-top: 10px; }
+.p2 .trip .t1 { display: flex; align-items: center; gap: 8px; font: 700 14px/1 var(--f-mono); letter-spacing: .04em; color: var(--muted); }
+.p2 .trip .lchip { padding: 4px 7px; border-radius: 3px; background: var(--lc); color: var(--lt); font: 700 12px/1 var(--f-mono); letter-spacing: .08em; }
+.p2 .trip .pst { padding: 2px 6px; border: 2px solid var(--muted); border-radius: 3px; font-size: 12px; letter-spacing: .1em; transform: rotate(-4deg); }
+.p2 .trip .t2 { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 6px; margin-top: 6px; }
+.p2 .trip .t2 b { font: 700 32px/1 var(--f-mono); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.p2 .trip .t2 small { font: 700 14px var(--f-mono); }
+.p2 .trip .t2 .rt { margin-left: 6px; font: 700 20px/1.2 var(--f-head); }
+.p2 .meta { margin: 6px 0 12px; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.p2 .meta .sep { font-style: normal; }
+.p2 .meta .sknote { display: inline; margin: 0; font-size: inherit; }
+.p2 .meta .sknote::before { width: 8px; height: 8px; margin-right: 5px; }
+.p2 .meta .santa-t .hat { vertical-align: -3px; margin-right: 4px; color: var(--ink); }
+.p2 .meta .linked.prev { display: inline; margin: 0; padding: 0; font-size: inherit; color: var(--muted); }
+.p2 .tiles > .linked.next { margin: 12px 0 0; }
+/* notes under the trip head: one topic per line */
+.p2 .meta > * { display: block; margin: 0 0 4px; }
+.p2 .meta > .sknote { display: block; }
+.p2 .meta > .linked.prev { display: inline-block; margin-top: 2px; }
+/* audit fixes: readable stop count, NOW tag contrast, PAST stamp contrast, trip heading */
+.stub .ns { font-size: 12px; }
+.ticket .tag.run, .ticket .when .tag.run { background: #137333; color: #fff; }
+:root:not(.night) .stamp { color: #4A4236; border-color: #4A4236; }
+.p2 .trip h1.t2 { margin: 6px 0 0; font-size: inherit; font-weight: inherit; outline-offset: 4px; }
+.p2 .trip h1.t2:focus:not(:focus-visible) { outline: none; }
+.ticket.past { opacity: .7; }
+/* U2: upward trips get an arrow-led note */
+.p2 .meta .readsup { color: var(--ink); }
+.p2 .meta .readsup::before { content: "↑"; display: inline-block; margin-right: 6px; font: 700 18px/1 var(--f-mono); }
+/* U7: thinner side lights on phones so the map keeps its width */
+@media (max-width: 430px) {
+  :root[data-theme="holiday"] { --gutter: 24px; }
+  :root[data-theme="holiday"] .decor .l, :root[data-theme="holiday"] .decor .r { width: 18px; background-size: 18px auto; }
+  :root[data-theme="holiday"] .topbar { padding-left: 26px; padding-right: 26px; }
+}
+.p2 .meta .readsup { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* two-part title ("Holiday Trains: Ride 'Em All"): the second part on its own smaller line */
+.top h1 .sub { display: block; margin-top: 4px; font-size: .62em; color: #C60C30; }
+:root.night .top h1 .sub { color: #F9E300; }
+#tbar.k-arrived .stub { background: var(--lc); color: var(--lt); }
+/* CTA Train Tracker link: plain underlined text, a quiet backup */
+.p2 .meta .cta a, #tbar .tx a { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.p2 .meta .cta a { color: var(--ink); }
+.p2 .meta .cta small { display: block; font-size: 13px; }
+.p2 .meta .cta[hidden] { display: none; }
+#tbar .tx a { display: inline-block; padding: 6px 0 2px; }
+#tbar .go { background: none; border: 0; color: inherit; cursor: pointer; min-width: 44px; min-height: 44px; }
+#tbar { cursor: pointer; }
+/* ---------- page 2 declutter ---------- */
+/* train icon: solid = position seen live; hollow ring = a guess (waiting, last seen, timetable) */
+#train.guess svg { background: var(--bg); box-shadow: inset 0 0 0 3px var(--ink), 0 0 0 3px var(--bg); }
+#train.guess path { fill: var(--ink); }
+/* trips that read upward: a small arrow at the first stop instead of a text line */
+.p2.up .dot.o::after { content: '↑'; position: absolute; left: 50%; top: -24px; transform: translateX(-50%); font: 700 18px/1 var(--f-mono); color: var(--ink); }
+/* "same train continues": one text line at the trip's end */
+.p2 .tiles > .linked.next { background: none; color: var(--ink); margin: 10px 0 0; padding: 8px 0; font: 700 17px/1.3 var(--f-head); text-decoration: underline; text-underline-offset: 3px; }
+/* between map parts: a thin dashed gap, no words */
+.bar { height: 0; margin: 16px 0; border-bottom: 0; font-size: 0; overflow: hidden; }
+/* zoom label: small and quiet */
+.zoom { left: 6px; top: 6px; gap: 4px; padding: 2px 6px; background: color-mix(in srgb, var(--bg) 85%, transparent); color: var(--muted); font-size: 11px; }
+.zoom svg { width: 11px; height: 11px; }
+/* holiday: on the trip page keep only the top and bottom lights, give the map the width */
+:root[data-theme="holiday"][data-page="2"] { --gutter: 20px; }
+:root[data-theme="holiday"][data-page="2"] .decor .l, :root[data-theme="holiday"][data-page="2"] .decor .r { display: none; }
+:root[data-theme="holiday"][data-page="2"] .topbar { padding-left: 20px; padding-right: 20px; }
+/* banner: shorter when it has one line */
+#tbar { min-height: 64px; }
+#tbar .tx { padding-top: 10px; padding-bottom: 10px; }
+.p2 .tiles { padding-bottom: 80px; }
+/* Santa photo window on the stop's label, so the hat never sits alone beside the train's time */
+.chip .sw { align-self: center; margin-left: 6px; padding: 5px 6px; border-radius: 2px; background: #C60C30; color: #fff; font: 700 11px/1 var(--f-mono); font-style: normal; letter-spacing: .02em; }
+/* Santa photo window: its own small sign beside the stop label, not inside it */
+.chip.hs { box-shadow: none; overflow: visible; }
+.chip.hs b { border-radius: 4px 0 0 4px; box-shadow: -1.5px 0 0 0 var(--perf), 0 -1.5px 0 0 var(--perf), 0 1.5px 0 0 var(--perf); }
+.chip.hs span { border-radius: 0 4px 4px 0; box-shadow: 1.5px 0 0 0 var(--perf), 0 -1.5px 0 0 var(--perf), 0 1.5px 0 0 var(--perf); }
+/* help card: bold lead per line, banner words and train icons drawn as they look on the page, small print last */
+.card p b { font-family: var(--f-head); font-size: 18px; }
+.card .hk { display: inline-block; padding: 2px 5px; border-radius: 2px; background: #565A5C; color: #fff; font: 700 11px/1.3 var(--f-mono); letter-spacing: .08em; vertical-align: 1px; }
+.card .hk.k-live { background: #137333; }
+.card .hi { display: inline-block; width: 14px; height: 14px; border-radius: 50%; vertical-align: -2px; background: var(--ink); }
+.card .hi.guess { background: transparent; box-shadow: inset 0 0 0 3px var(--ink); }
+.card p.fine { margin-top: 16px; padding-top: 10px; border-top: 2px dashed var(--perf); font-size: 14px; color: var(--muted); }

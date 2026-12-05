@@ -1,0 +1,697 @@
+{
+ "line": "brown",
+ "note": "x,y = master map units (inset stations also have mx,my = their place on the main map). offsetMin = minutes from the first station, averaged from CTA Train Tracker predictions (Dec 4 2026, evening); see note_offsets. stretches = the map parts shown on page 2 (keep to 3 or fewer). mode: auto (times beside each stop; the part is turned and/or stretched to fit a phone; add \"rotate\": true/false to force), inset (zoomed Downtown, times beside stops), numbered (zoomed Loop, numbered stops with times listed below). prev = station before this one on a branch. links: extra track connections [station index, station index, minutes] (the Loop), used to find the quickest path.",
+ "stretches": [
+  {
+   "mode": "auto",
+   "stations": [
+    0,
+    4
+   ]
+  },
+  {
+   "mode": "auto",
+   "stations": [
+    5,
+    18
+   ]
+  },
+  {
+   "mode": "numbered",
+   "stations": [
+    19,
+    25
+   ]
+  }
+ ],
+ "stations": [
+  {
+   "name": "Kimball",
+   "x": 341,
+   "y": 408,
+   "offsetMin": 0
+  },
+  {
+   "name": "Kedzie",
+   "x": 375,
+   "y": 408,
+   "offsetMin": 1,
+   "trk": {
+    "m": [
+     [
+      340.2,
+      408.8
+     ],
+     [
+      374.2,
+      408.7
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Francisco",
+   "x": 405,
+   "y": 408,
+   "offsetMin": 3,
+   "trk": {
+    "m": [
+     [
+      374.2,
+      408.7
+     ],
+     [
+      404.2,
+      408.7
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Rockwell",
+   "x": 439,
+   "y": 408,
+   "offsetMin": 4,
+   "trk": {
+    "m": [
+     [
+      404.2,
+      408.7
+     ],
+     [
+      438.2,
+      408.8
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Western",
+   "x": 473,
+   "y": 408,
+   "offsetMin": 6,
+   "trk": {
+    "m": [
+     [
+      438.2,
+      408.8
+     ],
+     [
+      472.2,
+      409.5
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Damen",
+   "x": 489,
+   "y": 420,
+   "offsetMin": 7,
+   "trk": {
+    "m": [
+     [
+      472.2,
+      409.5
+     ],
+     [
+      480.1,
+      410.2
+     ],
+     [
+      490.5,
+      419.5
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Montrose",
+   "x": 497,
+   "y": 440,
+   "offsetMin": 10,
+   "trk": {
+    "m": [
+     [
+      490.5,
+      419.5
+     ],
+     [
+      496.3,
+      427.6
+     ],
+     [
+      496.5,
+      439.5
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Irving Park",
+   "x": 497,
+   "y": 460,
+   "offsetMin": 12,
+   "trk": {
+    "m": [
+     [
+      496.5,
+      439.5
+     ],
+     [
+      496.7,
+      459.5
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Addison",
+   "x": 497,
+   "y": 480,
+   "offsetMin": 14,
+   "trk": {
+    "m": [
+     [
+      496.7,
+      459.5
+     ],
+     [
+      498.1,
+      479.5
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Paulina",
+   "x": 510,
+   "y": 493,
+   "offsetMin": 15,
+   "trk": {
+    "m": [
+     [
+      498.1,
+      479.5
+     ],
+     [
+      502.1,
+      486.2
+     ],
+     [
+      509.6,
+      492.8
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Southport",
+   "x": 542,
+   "y": 493,
+   "offsetMin": 16,
+   "trk": {
+    "m": [
+     [
+      509.6,
+      492.8
+     ],
+     [
+      515.3,
+      494.5
+     ],
+     [
+      541.3,
+      493.7
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Belmont",
+   "x": 572,
+   "y": 503,
+   "offsetMin": 20,
+   "trk": {
+    "m": [
+     [
+      541.3,
+      493.7
+     ],
+     [
+      563.2,
+      494.9
+     ],
+     [
+      565.8,
+      497.8
+     ],
+     [
+      566.3,
+      503.8
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Wellington",
+   "x": 569,
+   "y": 524,
+   "offsetMin": 21,
+   "trk": {
+    "m": [
+     [
+      566.3,
+      503.8
+     ],
+     [
+      565.8,
+      523.7
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Diversey",
+   "x": 569,
+   "y": 545,
+   "offsetMin": 23,
+   "trk": {
+    "m": [
+     [
+      565.8,
+      523.7
+     ],
+     [
+      565.7,
+      545.7
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Fullerton",
+   "x": 572,
+   "y": 565,
+   "offsetMin": 26,
+   "trk": {
+    "m": [
+     [
+      565.7,
+      545.7
+     ],
+     [
+      565.9,
+      565.7
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Armitage",
+   "x": 569,
+   "y": 586,
+   "offsetMin": 28,
+   "trk": {
+    "m": [
+     [
+      565.9,
+      565.7
+     ],
+     [
+      566.5,
+      585.7
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Sedgwick",
+   "x": 595,
+   "y": 612,
+   "offsetMin": 32,
+   "trk": {
+    "m": [
+     [
+      566.5,
+      585.7
+     ],
+     [
+      567.3,
+      591.6
+     ],
+     [
+      591.6,
+      615.5
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Chicago",
+   "x": 607,
+   "y": 672,
+   "offsetMin": 36,
+   "trk": {
+    "m": [
+     [
+      591.6,
+      615.5
+     ],
+     [
+      602.0,
+      627.6
+     ],
+     [
+      603.7,
+      671.5
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Merchandise Mart",
+   "x": 607,
+   "y": 700,
+   "offsetMin": 38,
+   "trk": {
+    "m": [
+     [
+      603.7,
+      671.5
+     ],
+     [
+      604.8,
+      699.5
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Washington/Wells",
+   "x": 86,
+   "y": 1084,
+   "inset": true,
+   "offsetMin": 41,
+   "mx": 606.5,
+   "my": 761.5,
+   "trk": {
+    "m": [
+     [
+      604.8,
+      699.5
+     ],
+     [
+      606.5,
+      761.5
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Quincy",
+   "x": 86,
+   "y": 1137,
+   "inset": true,
+   "offsetMin": 42,
+   "mx": 607.0,
+   "my": 773.4,
+   "trk": {
+    "m": [
+     [
+      606.5,
+      761.5
+     ],
+     [
+      607.0,
+      773.4
+     ]
+    ],
+    "i": [
+     [
+      79.1,
+      1083.9
+     ],
+     [
+      79.5,
+      1137.9
+     ]
+    ]
+   }
+  },
+  {
+   "name": "LaSalle/Van Buren",
+   "x": 129,
+   "y": 1205,
+   "inset": true,
+   "offsetMin": 43,
+   "mx": 618.0,
+   "my": 787.5,
+   "trk": {
+    "m": [
+     [
+      607.0,
+      773.4
+     ],
+     [
+      609.5,
+      782.8
+     ],
+     [
+      618.0,
+      787.5
+     ]
+    ],
+    "i": [
+     [
+      79.5,
+      1137.9
+     ],
+     [
+      79.8,
+      1173.9
+     ],
+     [
+      83.6,
+      1180.8
+     ],
+     [
+      94.2,
+      1192.8
+     ],
+     [
+      106.8,
+      1202.6
+     ],
+     [
+      117.5,
+      1207.9
+     ],
+     [
+      129.3,
+      1210.1
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Harold Washington Library",
+   "x": 189,
+   "y": 1205,
+   "inset": true,
+   "shortName": "Library",
+   "offsetMin": 44,
+   "mx": 630.0,
+   "my": 787.8,
+   "trk": {
+    "m": [
+     [
+      618.0,
+      787.5
+     ],
+     [
+      630.0,
+      787.8
+     ]
+    ],
+    "i": [
+     [
+      129.3,
+      1210.1
+     ],
+     [
+      189.3,
+      1211.5
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Adams/Wabash",
+   "x": 251,
+   "y": 1148,
+   "inset": true,
+   "offsetMin": 47,
+   "mx": 643.4,
+   "my": 774.3,
+   "trk": {
+    "m": [
+     [
+      630.0,
+      787.8
+     ],
+     [
+      643.4,
+      786.3
+     ],
+     [
+      643.4,
+      774.3
+     ]
+    ],
+    "i": [
+     [
+      189.3,
+      1211.5
+     ],
+     [
+      229.2,
+      1210.0
+     ],
+     [
+      238.6,
+      1206.7
+     ],
+     [
+      246.6,
+      1200.8
+     ],
+     [
+      257.4,
+      1186.5
+     ],
+     [
+      257.9,
+      1148.6
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Washington/Wabash",
+   "x": 250.7,
+   "y": 1083.4,
+   "inset": true,
+   "offsetMin": 48,
+   "mx": 643.4,
+   "my": 760.3,
+   "trk": {
+    "m": [
+     [
+      643.4,
+      774.3
+     ],
+     [
+      643.4,
+      760.3
+     ]
+    ],
+    "i": [
+     [
+      257.9,
+      1148.6
+     ],
+     [
+      258.3,
+      1082.6
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Clark/Lake",
+   "x": 133,
+   "y": 1015,
+   "inset": true,
+   "offsetMin": 50,
+   "mx": 618.6,
+   "my": 745.5,
+   "trk": {
+    "m": [
+     [
+      643.4,
+      760.3
+     ],
+     [
+      643.4,
+      752.3
+     ],
+     [
+      636.5,
+      745.4
+     ],
+     [
+      618.6,
+      745.5
+     ]
+    ],
+    "i": [
+     [
+      258.3,
+      1082.6
+     ],
+     [
+      258.3,
+      1034.7
+     ],
+     [
+      224.1,
+      1003.9
+     ],
+     [
+      132.3,
+      1001.3
+     ]
+    ]
+   }
+  }
+ ],
+ "note_offsets": "Averaged from live predictions. State/Lake (closed long term) is removed from this line and the maps; neighbours keep their measured times.",
+ "links": [
+  [
+   25,
+   18,
+   3
+  ]
+ ],
+ "linkTrk": {
+  "25-18": {
+   "m": [
+    [
+     618.6,
+     745.5
+    ],
+    [
+     609.8,
+     744.3
+    ],
+    [
+     606.2,
+     739.5
+    ],
+    [
+     606.1,
+     735.5
+    ],
+    [
+     608.0,
+     734.1
+    ],
+    [
+     607,
+     700
+    ]
+   ]
+  }
+ }
+}

@@ -1,0 +1,648 @@
+{
+ "line": "green",
+ "note": "x,y = master map units (inset stations also have mx,my = their place on the main map). offsetMin = minutes from the first station, averaged from CTA Train Tracker predictions (Dec 4 2026, evening); see note_offsets. stretches = the map parts shown on page 2 (keep to 3 or fewer). mode: auto (times beside each stop; the part is turned and/or stretched to fit a phone; add \"rotate\": true/false to force), inset (zoomed Downtown, times beside stops), numbered (zoomed Loop, numbered stops with times listed below). prev = station before this one on a branch.",
+ "stretches": [
+  {
+   "mode": "auto",
+   "stations": [
+    0,
+    13
+   ]
+  },
+  {
+   "mode": "numbered",
+   "stations": [
+    14,
+    16
+   ]
+  },
+  {
+   "mode": "auto",
+   "stations": [
+    17,
+    28
+   ]
+  }
+ ],
+ "stations": [
+  {
+   "name": "Harlem/Lake",
+   "x": 28,
+   "y": 745,
+   "offsetMin": 0
+  },
+  {
+   "name": "Oak Park",
+   "x": 68,
+   "y": 745,
+   "offsetMin": 1,
+   "trk": {
+    "m": [
+     [
+      28.5,
+      744.7
+     ],
+     [
+      68.5,
+      744.7
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Ridgeland",
+   "x": 108,
+   "y": 745,
+   "offsetMin": 2,
+   "trk": {
+    "m": [
+     [
+      68.5,
+      744.7
+     ],
+     [
+      108.5,
+      744.8
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Austin",
+   "x": 148,
+   "y": 745,
+   "offsetMin": 3,
+   "trk": {
+    "m": [
+     [
+      108.5,
+      744.8
+     ],
+     [
+      148.5,
+      744.8
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Central",
+   "x": 188,
+   "y": 745,
+   "offsetMin": 5,
+   "trk": {
+    "m": [
+     [
+      148.5,
+      744.8
+     ],
+     [
+      188.5,
+      744.8
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Laramie",
+   "x": 228,
+   "y": 745,
+   "offsetMin": 7,
+   "trk": {
+    "m": [
+     [
+      188.5,
+      744.8
+     ],
+     [
+      228.5,
+      744.8
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Cicero",
+   "x": 268,
+   "y": 745,
+   "offsetMin": 8,
+   "trk": {
+    "m": [
+     [
+      228.5,
+      744.8
+     ],
+     [
+      268.5,
+      744.8
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Pulaski",
+   "x": 308,
+   "y": 745,
+   "offsetMin": 10,
+   "trk": {
+    "m": [
+     [
+      268.5,
+      744.8
+     ],
+     [
+      308.5,
+      744.8
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Conservatory",
+   "x": 368,
+   "y": 745,
+   "offsetMin": 12,
+   "trk": {
+    "m": [
+     [
+      308.5,
+      744.8
+     ],
+     [
+      368.5,
+      744.8
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Kedzie",
+   "x": 428,
+   "y": 745,
+   "offsetMin": 13,
+   "trk": {
+    "m": [
+     [
+      368.5,
+      744.8
+     ],
+     [
+      428.5,
+      744.8
+     ]
+    ]
+   }
+  },
+  {
+   "name": "California",
+   "x": 468,
+   "y": 745,
+   "offsetMin": 15,
+   "trk": {
+    "m": [
+     [
+      428.5,
+      744.8
+     ],
+     [
+      468.5,
+      744.8
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Ashland",
+   "x": 528,
+   "y": 745,
+   "offsetMin": 20,
+   "trk": {
+    "m": [
+     [
+      468.5,
+      744.8
+     ],
+     [
+      528.5,
+      744.8
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Morgan",
+   "x": 547.7,
+   "y": 744.6,
+   "offsetMin": 22,
+   "trk": {
+    "m": [
+     [
+      528.5,
+      744.8
+     ],
+     [
+      548.5,
+      744.8
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Clinton",
+   "x": 568,
+   "y": 745,
+   "offsetMin": 24,
+   "trk": {
+    "m": [
+     [
+      548.5,
+      744.8
+     ],
+     [
+      568.5,
+      744.8
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Clark/Lake",
+   "x": 133,
+   "y": 1015,
+   "inset": true,
+   "offsetMin": 27,
+   "mx": 618.5,
+   "my": 744.9,
+   "trk": {
+    "m": [
+     [
+      568.5,
+      744.8
+     ],
+     [
+      618.5,
+      744.9
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Washington/Wabash",
+   "x": 250.7,
+   "y": 1083.4,
+   "inset": true,
+   "offsetMin": 29,
+   "mx": 644.4,
+   "my": 761.2,
+   "trk": {
+    "m": [
+     [
+      618.5,
+      744.9
+     ],
+     [
+      638.2,
+      746.0
+     ],
+     [
+      644.1,
+      751.3
+     ],
+     [
+      644.4,
+      761.2
+     ]
+    ],
+    "i": [
+     [
+      133.8,
+      1015.1
+     ],
+     [
+      217.5,
+      1017.4
+     ],
+     [
+      245.6,
+      1042.9
+     ],
+     [
+      246.3,
+      1082.6
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Adams/Wabash",
+   "x": 251,
+   "y": 1148,
+   "inset": true,
+   "offsetMin": 30,
+   "mx": 644.4,
+   "my": 775.2,
+   "trk": {
+    "m": [
+     [
+      644.4,
+      761.2
+     ],
+     [
+      644.4,
+      775.2
+     ]
+    ],
+    "i": [
+     [
+      246.3,
+      1082.6
+     ],
+     [
+      246.1,
+      1148.6
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Roosevelt",
+   "x": 634,
+   "y": 847,
+   "offsetMin": 34,
+   "trk": {
+    "m": [
+     [
+      644.4,
+      775.2
+     ],
+     [
+      646.5,
+      837.1
+     ],
+     [
+      644.3,
+      842.6
+     ],
+     [
+      638.6,
+      848.1
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Cermak-McCormick Place",
+   "x": 636.5,
+   "y": 905,
+   "offsetMin": 38,
+   "shortName": "Cermak-McCormick",
+   "trk": {
+    "m": [
+     [
+      638.6,
+      848.1
+     ],
+     [
+      637.3,
+      905.9
+     ]
+    ]
+   }
+  },
+  {
+   "name": "35th-Bronzeville-IIT",
+   "x": 637,
+   "y": 969,
+   "offsetMin": 42,
+   "shortName": "35th-Bronzeville",
+   "trk": {
+    "m": [
+     [
+      637.3,
+      905.9
+     ],
+     [
+      637.3,
+      969.9
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Indiana",
+   "x": 650,
+   "y": 1000,
+   "offsetMin": 45,
+   "trk": {
+    "m": [
+     [
+      637.3,
+      969.9
+     ],
+     [
+      637.9,
+      983.8
+     ],
+     [
+      649.6,
+      999.9
+     ]
+    ]
+   }
+  },
+  {
+   "name": "43rd",
+   "x": 651,
+   "y": 1022,
+   "offsetMin": 47,
+   "trk": {
+    "m": [
+     [
+      649.6,
+      999.9
+     ],
+     [
+      651.5,
+      1005.5
+     ],
+     [
+      651.6,
+      1021.5
+     ]
+    ]
+   }
+  },
+  {
+   "name": "47th",
+   "x": 651,
+   "y": 1045,
+   "offsetMin": 49,
+   "trk": {
+    "m": [
+     [
+      651.6,
+      1021.5
+     ],
+     [
+      651.6,
+      1045.5
+     ]
+    ]
+   }
+  },
+  {
+   "name": "51st",
+   "x": 651,
+   "y": 1067,
+   "offsetMin": 50,
+   "trk": {
+    "m": [
+     [
+      651.6,
+      1045.5
+     ],
+     [
+      651.6,
+      1067.5
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Garfield",
+   "x": 651,
+   "y": 1090,
+   "offsetMin": 51,
+   "trk": {
+    "m": [
+     [
+      651.6,
+      1067.5
+     ],
+     [
+      651.6,
+      1089.5
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Halsted",
+   "x": 570,
+   "y": 1131,
+   "offsetMin": 57,
+   "trk": {
+    "m": [
+     [
+      651.6,
+      1089.5
+     ],
+     [
+      651.4,
+      1125.5
+     ],
+     [
+      664.1,
+      1140.9
+     ],
+     [
+      672.1,
+      1146.6
+     ],
+     [
+      712.1,
+      1147.3
+     ],
+     [
+      651.4,
+      1099.1
+     ],
+     [
+      646.9,
+      1105.6
+     ],
+     [
+      631.7,
+      1118.5
+     ],
+     [
+      583.8,
+      1118.8
+     ],
+     [
+      570.6,
+      1130.5
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Ashland/63rd",
+   "x": 530,
+   "y": 1147,
+   "offsetMin": 59,
+   "trk": {
+    "m": [
+     [
+      570.6,
+      1130.5
+     ],
+     [
+      552.7,
+      1146.3
+     ],
+     [
+      530.7,
+      1146.6
+     ]
+    ]
+   }
+  },
+  {
+   "name": "King Drive",
+   "x": 673,
+   "y": 1146,
+   "prev": 24,
+   "offsetMin": 55,
+   "trk": {
+    "m": [
+     [
+      651.6,
+      1089.5
+     ],
+     [
+      651.4,
+      1125.5
+     ],
+     [
+      662.7,
+      1139.5
+     ],
+     [
+      672.1,
+      1146.6
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Cottage Grove",
+   "x": 712,
+   "y": 1147,
+   "offsetMin": 57,
+   "trk": {
+    "m": [
+     [
+      672.1,
+      1146.6
+     ],
+     [
+      712.1,
+      1147.3
+     ]
+    ]
+   }
+  }
+ ],
+ "note_offsets": "California to Ashland includes the new Damen stop (not on our map). State/Lake (closed long term) is removed from this line and the maps; neighbours keep their measured times."
+}

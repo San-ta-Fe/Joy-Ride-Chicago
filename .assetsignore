@@ -1,0 +1,16 @@
+worker
+migrations
+tools
+tests
+wrangler.toml
+README.md
+.assetsignore
+.wrangler
+node_modules
+*.py
+.git
+.gitignore
+.dev.vars
+.env
+.DS_Store
+__pycache__/

@@ -1,0 +1,472 @@
+{
+ "line": "orange",
+ "note": "x,y = master map units (inset stations also have mx,my = their place on the main map). offsetMin = minutes from the first station, averaged from CTA Train Tracker predictions (Dec 4 2026, evening); see note_offsets. stretches = the map parts shown on page 2 (keep to 3 or fewer). mode: auto (times beside each stop; the part is turned and/or stretched to fit a phone; add \"rotate\": true/false to force), inset (zoomed Downtown, times beside stops), numbered (zoomed Loop, numbered stops with times listed below). prev = station before this one on a branch. links: extra track connections [station index, station index, minutes] (the Loop), used to find the quickest path.",
+ "stretches": [
+  {
+   "mode": "auto",
+   "stations": [
+    0,
+    7
+   ]
+  },
+  {
+   "mode": "numbered",
+   "stations": [
+    8,
+    14
+   ]
+  }
+ ],
+ "stations": [
+  {
+   "name": "Midway",
+   "x": 366,
+   "y": 1082,
+   "offsetMin": 0
+  },
+  {
+   "name": "Pulaski",
+   "x": 406,
+   "y": 1042,
+   "offsetMin": 2,
+   "trk": {
+    "m": [
+     [
+      366.6,
+      1081.6
+     ],
+     [
+      407.0,
+      1043.0
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Kedzie",
+   "x": 446,
+   "y": 1041,
+   "offsetMin": 6,
+   "trk": {
+    "m": [
+     [
+      407.0,
+      1043.0
+     ],
+     [
+      412.8,
+      1041.6
+     ],
+     [
+      446.8,
+      1042.0
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Western",
+   "x": 485,
+   "y": 1041,
+   "offsetMin": 8,
+   "trk": {
+    "m": [
+     [
+      446.8,
+      1042.0
+     ],
+     [
+      484.6,
+      1041.3
+     ]
+    ]
+   }
+  },
+  {
+   "name": "35th/Archer",
+   "x": 513,
+   "y": 981,
+   "offsetMin": 13,
+   "trk": {
+    "m": [
+     [
+      484.6,
+      1041.3
+     ],
+     [
+      500.9,
+      1026.6
+     ],
+     [
+      502.3,
+      1016.9
+     ],
+     [
+      501.6,
+      992.9
+     ],
+     [
+      512.2,
+      980.9
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Ashland",
+   "x": 547,
+   "y": 947,
+   "offsetMin": 15,
+   "trk": {
+    "m": [
+     [
+      512.2,
+      980.9
+     ],
+     [
+      546.5,
+      947.4
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Halsted",
+   "x": 577,
+   "y": 917,
+   "offsetMin": 18,
+   "trk": {
+    "m": [
+     [
+      546.5,
+      947.4
+     ],
+     [
+      578.1,
+      916.7
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Roosevelt",
+   "x": 634,
+   "y": 847,
+   "offsetMin": 23,
+   "trk": {
+    "m": [
+     [
+      578.1,
+      916.7
+     ],
+     [
+      631.9,
+      863.1
+     ],
+     [
+      636.2,
+      847.9
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Harold Washington Library",
+   "x": 189,
+   "y": 1205,
+   "inset": true,
+   "shortName": "Library",
+   "offsetMin": 27,
+   "mx": 631.3,
+   "my": 787.8,
+   "trk": {
+    "m": [
+     [
+      636.2,
+      847.9
+     ],
+     [
+      642.7,
+      835.9
+     ],
+     [
+      643.1,
+      793.9
+     ],
+     [
+      640.9,
+      788.4
+     ],
+     [
+      631.3,
+      787.8
+     ]
+    ]
+   }
+  },
+  {
+   "name": "LaSalle/Van Buren",
+   "x": 129,
+   "y": 1205,
+   "inset": true,
+   "offsetMin": 28,
+   "mx": 617.3,
+   "my": 787.3,
+   "trk": {
+    "m": [
+     [
+      631.3,
+      787.8
+     ],
+     [
+      617.3,
+      787.3
+     ]
+    ],
+    "i": [
+     [
+      188.4,
+      1198.0
+     ],
+     [
+      130.4,
+      1196.7
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Quincy",
+   "x": 86,
+   "y": 1137,
+   "inset": true,
+   "offsetMin": 30,
+   "mx": 608.7,
+   "my": 773.7,
+   "trk": {
+    "m": [
+     [
+      617.3,
+      787.3
+     ],
+     [
+      609.5,
+      781.5
+     ],
+     [
+      608.7,
+      773.7
+     ]
+    ],
+    "i": [
+     [
+      130.4,
+      1196.7
+     ],
+     [
+      120.8,
+      1194.3
+     ],
+     [
+      112.0,
+      1189.6
+     ],
+     [
+      95.1,
+      1172.7
+     ],
+     [
+      91.2,
+      1165.7
+     ],
+     [
+      91.1,
+      1137.7
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Washington/Wells",
+   "x": 86,
+   "y": 1084,
+   "inset": true,
+   "offsetMin": 31,
+   "mx": 608.6,
+   "my": 761.7,
+   "trk": {
+    "m": [
+     [
+      608.7,
+      773.7
+     ],
+     [
+      608.6,
+      761.7
+     ]
+    ],
+    "i": [
+     [
+      91.1,
+      1137.7
+     ],
+     [
+      90.8,
+      1083.7
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Clark/Lake",
+   "x": 133,
+   "y": 1015,
+   "inset": true,
+   "offsetMin": 34,
+   "mx": 617.5,
+   "my": 744.7,
+   "trk": {
+    "m": [
+     [
+      608.6,
+      761.7
+     ],
+     [
+      608.4,
+      745.7
+     ],
+     [
+      617.5,
+      744.7
+     ]
+    ],
+    "i": [
+     [
+      90.8,
+      1083.7
+     ],
+     [
+      90.4,
+      1019.9
+     ],
+     [
+      98.0,
+      1018.0
+     ],
+     [
+      132.0,
+      1018.2
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Washington/Wabash",
+   "x": 250.7,
+   "y": 1083.4,
+   "inset": true,
+   "offsetMin": 37,
+   "mx": 644.4,
+   "my": 760.2,
+   "trk": {
+    "m": [
+     [
+      617.5,
+      744.7
+     ],
+     [
+      637.5,
+      745.3
+     ],
+     [
+      644.4,
+      752.2
+     ],
+     [
+      644.4,
+      760.2
+     ]
+    ],
+    "i": [
+     [
+      132.0,
+      1018.2
+     ],
+     [
+      213.9,
+      1020.6
+     ],
+     [
+      241.7,
+      1046.3
+     ],
+     [
+      241.7,
+      1084.3
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Adams/Wabash",
+   "x": 251,
+   "y": 1148,
+   "inset": true,
+   "offsetMin": 38,
+   "mx": 644.4,
+   "my": 774.2,
+   "trk": {
+    "m": [
+     [
+      644.4,
+      760.2
+     ],
+     [
+      644.4,
+      774.2
+     ]
+    ],
+    "i": [
+     [
+      241.7,
+      1084.3
+     ],
+     [
+      241.7,
+      1148.3
+     ]
+    ]
+   }
+  }
+ ],
+ "note_offsets": "Averaged from live predictions. State/Lake (closed long term) is removed from this line and the maps; neighbours keep their measured times.",
+ "links": [
+  [
+   14,
+   7,
+   4
+  ]
+ ],
+ "linkTrk": {
+  "14-7": {
+   "m": [
+    [
+     644.4,
+     774.2
+    ],
+    [
+     642.5,
+     837.8
+    ],
+    [
+     636.2,
+     847.9
+    ],
+    [
+     634,
+     847
+    ]
+   ]
+  }
+ }
+}
