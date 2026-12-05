@@ -11,7 +11,7 @@ binding = "ASSETS"
 [[d1_databases]]
 binding = "DB"
 database_name = "stop-by-stop-counts"
-database_id = "PASTE-THE-ID-FROM-wrangler-d1-create"
+database_id = "26308d09-c4b5-47a1-b34e-3faba1a564cd"
 migrations_dir = "migrations"
 
 [triggers]
