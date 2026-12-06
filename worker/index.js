@@ -4,6 +4,7 @@
 //   GET  /admin/stats       totals per day (needs ?key=ADMIN_KEY); &format=csv to export, &days=N
 //   GET  /api/live?trip=ID  CTA "follow this train" for the trip's run number (runs.json "live"), at most one CTA call per run per 30 s;
 //                           keeps the last good answer 10 min so short CTA errors don't blank the train. Needs secret CTA_KEY.
+//   GET  /api/ran?trip=ID   when the trip's train really passed each station (from the CTA log), for "ran N min late"
 //   GET  /admin/log         raw CTA answers by day and run (needs ?key=); &day=&run= one run; &format=json to export or replay
 //   cron every minute       polls CTA for runs whose trips are in their window (logs, passed times) even if nobody is watching
 //                           and logs CTA train locations (ttpositions) for those runs as run "<rn>:pos" (test logging, not used by the app)
@@ -63,6 +64,7 @@ export default {
       return new Response(null, { status: 204 });
     }
     if (url.pathname === '/api/live') return live(url, env);
+    if (url.pathname === '/api/ran') return ran(url, env);
     if (url.pathname === '/admin/log') {
       if (!env.ADMIN_KEY || url.searchParams.get('key') !== env.ADMIN_KEY) return new Response('Not found', { status: 404 });
       return logPage(url, env);
@@ -191,6 +193,34 @@ async function live(url, env) {
   const d = await fresh(env, run.live.run, trips, 'relay');
   // age is measured here, on the server clock, so a phone set to another time zone still gets it right
   return J(d.ok ? { ok: true, ageSec: Math.max(0, Math.round((Date.now() - d.tmstMs) / 1000)), eta: d.eta } : { ok: false, err: d.err }, 10);
+}
+
+// when the train actually passed each station, worked out from the logged CTA answers (repeat passes kept, unlike the passed table):
+// a station listed in one answer and gone from the next (or the run went out of service) was passed at its last predicted time,
+// no earlier than that answer and no later than the next one. CTA trouble (non-200) tells nothing and is skipped.
+export function passings(rows) {
+  const out = []; let prev = null, prevAt = '';
+  for (const r of rows) {
+    let eta = null;
+    if (r.status === 200) try { const c = JSON.parse(r.body).ctatt || {}; eta = c.errCd && c.errCd !== '0' ? [] : [].concat(c.eta || []).filter(e => e.isFlt !== '1'); } catch (e) { /* not JSON */ }
+    if (!eta) continue;
+    if (prev) { const still = new Set(eta.map(e => e.staNm));
+      for (const e of prev) if (!still.has(e.staNm) && e.arrT <= r.at) out.push([e.staNm, (e.arrT < prevAt ? prevAt : e.arrT).slice(11, 19)]); }
+    prev = eta; prevAt = r.last_at || r.at;
+  }
+  return out;
+}
+
+// /api/ran?trip=: the day's station passings for the trip's run, so a finished trip can say how late it really ran.
+// Today and the last 14 days (the log keeps 60). Train data only, nothing about riders.
+async function ran(url, env) {
+  const runs = await loadRuns(env, url), run = runs.find(r => r.id === url.searchParams.get('trip'));
+  if (!run || !run.live || !run.live.run) return J({ ok: false, err: 'norun' }, 300);
+  const d = run.live.date, today = day();
+  if (d > today || d < day(new Date(Date.now() - 14 * 864e5))) return J({ ok: false, err: 'range' }, 3600);
+  if (!env.DB) return J({ ok: false, err: 'nodb' }, 60);
+  const { results } = await env.DB.prepare('SELECT at, last_at, status, body FROM cta_log WHERE day = ? AND run = ? ORDER BY id').bind(d, run.live.run).all();
+  return J({ ok: true, day: d, run: run.live.run, passed: passings(results) }, d < today ? 86400 : 120);
 }
 
 // test logging only (the app does not use it yet): CTA "train locations" (ttpositions) once per timer tick, kept for our runs only.

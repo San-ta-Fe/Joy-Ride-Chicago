@@ -115,7 +115,7 @@
   function ticket(run, past, withDate) {
     const legs = legsOf(run), L = S.lines[run.line] || { label: run.line.toUpperCase(), color: '#565A5C', text: '#fff' };
     const L2 = legs.length > 1 ? S.lines[legs[legs.length - 1].line] : null;
-    const t = fmt(hm(run.depart)), today = run.date === ymd(S.now), go = today && !past && Live.running(run);
+    const t = fmt(hm(run.depart)), today = run.date === ymd(S.now), lv = today && !past && S.lv && S.lv[run.id], go = today && !past && (lv ? lv.on : Live.running(run)), ranN = S.ranN && S.ranN[run.id];   // lv: what CTA says (late trains keep glowing)
     const shortN = (line, n) => { const x = S.stations[line] && S.stations[line].stations.find(y => y.name === n); return (x && x.shortName) || n; };
     const dest = run.toLabel || legs[legs.length - 1].to, sa = past ? [] : santa(run, run._ct);
     const aria = `${t.t} ${t.ap}, ${longLabel(run.date)}, ${L.label}${L2 ? ' then ' + L2.label : ''} line${run.from ? ' from ' + run.from : ''}, to ${dest}${sa.length ? '. ' + sa.map(x => x.text).join('. ') : ''}`;
@@ -124,10 +124,10 @@
     let nStops = 0; try { const P = plan(run); if (P) nStops = P.CT.order.length; } catch (e) { /* no station data */ }
     const inner = `<div class="body">${withDate ? `<div class="date">${esc(dayLabel(run.date))}</div>` : ''}
       <div class="when"><b>${t.t}</b><small>${t.ap}</small>${go ? `<span class="tag run">${esc(S.str.onTheWay)}</span>` : ''}</div>${from ? `<div class="from">${esc(S.str.from)} ${esc(shortN(run.line, from))}</div>` : ''}
-      <div class="dest"><small>${esc(S.str.to)}</small><span>${esc(run.toLabel || shortN(legs[legs.length - 1].line, dest))}</span></div></div>${santaTag(sa)}
+      ${go && lv && lv.delay >= 5 ? `<div class="late">${esc(S.str.aboutLate.replace('{n}', Math.round(lv.delay)))}</div>` : !go && ranN >= 5 ? `<div class="late">${esc(S.str.ranLate.replace('{n}', ranN))}</div>` : ''}<div class="dest"><small>${esc(S.str.to)}</small><span>${esc(run.toLabel || shortN(legs[legs.length - 1].line, dest))}</span></div></div>${santaTag(sa)}
       ${past ? `<span class="stamp" aria-hidden="true">${esc(S.str.past)}</span>` : ''}
       <div class="stub${L2 ? ' two' : ''}" style="--lc:${L.color};--lt:${L.text}"><div class="ln">${esc(L.label)}</div>${past ? '' : ARW}${nStops ? `<div class="ns">${nStops} ${esc(S.str.stops)}</div>` : ''}${L2 ? `<div class="ln2" style="background:${L2.color};color:${L2.text}">+ ${esc(L2.label)}</div>` : ''}</div>`;
-    return `<a class="ticket${past ? ' past' : ''}${go ? ' go' : ''}${sa.length ? ' has-santa' : ''}" href="#run-${encodeURIComponent(run.id)}" aria-label="${esc((go ? S.str.onTheWay + ', ' : '') + aria + (past ? ', ' + S.str.past : ''))}">${inner}</a>`;
+    return `<a class="ticket${past ? ' past' : ''}${go ? ' go' : ''}${sa.length ? ' has-santa' : ''}" href="#run-${encodeURIComponent(run.id)}" aria-label="${esc((go ? S.str.onTheWay + ', ' + (lv && lv.delay >= 5 ? S.str.aboutLate.replace('{n}', Math.round(lv.delay)) + ', ' : '') : '') + aria + (!go && ranN >= 5 ? ', ' + S.str.ranLate.replace('{n}', ranN) : '') + (past ? ', ' + S.str.past : ''))}">${inner}</a>`;
   }
 
   // tickets grouped by day under a dashed day divider (like the "continues below" bars)
@@ -148,8 +148,51 @@
       ${past.length ? `<details class="earlier"><summary>${esc(S.str.earlier)} (${past.length})</summary><div class="list">${days(past, true)}</div></details>` : ''}
       <footer class="foot"><p>${esc(S.str.footer)}</p></footer></div>`;
     $('#q').onclick = openHelp;
+    clearInterval(S.p1poll); S.lv = S.lv || {};
+    p1Ran(up.filter(r => r.date === today && Live.ended(r)));
+    const ed = $('details.earlier'); if (ed) ed.addEventListener('toggle', () => ed.open && p1Ran(past), { once: true });
+    if (S.runs.some(r => r.date === today && canLive(r))) { p1Live(); S.p1poll = setInterval(p1Live, 60000 / (S.speed > 1 ? Math.min(S.speed, 10) : 1)); }
     if (S.lastRun) { const a = $(`a[href="#run-${CSS.escape(encodeURIComponent(S.lastRun))}"]`); if (a) { a.closest('details') && (a.closest('details').open = true); a.focus(); } S.lastRun = null; }
     else scrollTo(0, 0);
+  }
+
+  // page 1 glow follows the real train when the relay is on: a late train keeps glowing past its timetable (ticket redrawn only when its state changes)
+  async function p1Live() {
+    if (S.page !== 1) return clearInterval(S.p1poll);
+    if (document.hidden) return;
+    const today = ymd(S.now);
+    for (const r of S.runs.filter(r => r.date === today && canLive(r))) {
+      const v = await Live.peek(r); if (S.page !== 1) return;
+      if (JSON.stringify(v || null) === JSON.stringify(S.lv[r.id] || null)) continue;
+      if (v) S.lv[r.id] = v; else delete S.lv[r.id];
+      const a = $(`.list a[href="#run-${CSS.escape(encodeURIComponent(r.id))}"]`); if (a) a.outerHTML = ticket(r, false);
+    }
+  }
+
+  // how late a finished trip really ran: CTA's station passings for its run that day (/api/ran, or ?ran=<json> to test),
+  // matched to the trip's stops in route order (longest in-order run, -5 … +180 min of the timetable), median of (passed − timetable)
+  const ranUrl = run => params.get('ran') || (S.cfg.liveEndpoint && liveOf(run) ? S.cfg.liveEndpoint.replace(/live$/, 'ran') + '?trip=' + encodeURIComponent(run.id) : '');
+  async function ranLate(run) {
+    const u = ranUrl(run), lv = liveOf(run); if (!u || !lv || run.date < ymd(new Date(S.now - 14 * 864e5))) return null;
+    const key = lv.run + '|' + run.date; S.ranQ = S.ranQ || {}; if (!S.ranQ[key]) S.ranQ[key] = getJSON(u).catch(() => null);
+    const a = await S.ranQ[key]; if (!a || !a.ok || !Array.isArray(a.passed)) return null;
+    let P; try { P = plan(run); } catch (e) { return null; } if (!P) return null;
+    const T = P.CT, O = T.order, toM = t => +t.slice(0, 2) * 60 + +t.slice(3, 5) + (+t.slice(6, 8) || 0) / 60, it = [];
+    a.passed.map(([n, at]) => [n, toM(at)]).sort((x, y) => x[1] - y[1]).forEach(([n, m]) => O.forEach((i, j) => {
+      const d = m - T.times[i]; if (!T.info[i].sk && T.info[i].cta === n && d >= -5 && d <= 180) it.push([j, d]); }));
+    const L = it.map(() => 1), pv = it.map(() => -1);
+    it.forEach((x, k) => { for (let q = 0; q < k; q++) if (it[q][0] < x[0] && L[q] + 1 > L[k]) { L[k] = L[q] + 1; pv[k] = q; } });
+    let k = L.indexOf(Math.max(0, ...L)); const ds = []; while (k >= 0) { ds.push(it[k][1]); k = pv[k]; }
+    if (ds.length < 2) return null;
+    ds.sort((x, y) => x - y); return Math.round(ds[ds.length >> 1]);
+  }
+  async function p1Ran(list) {
+    for (const r of list) {
+      if (S.lv && S.lv[r.id] && S.lv[r.id].on) continue;
+      const n = await ranLate(r); if (S.page !== 1) return; if (n == null || n < 5) continue;
+      (S.ranN = S.ranN || {})[r.id] = n;
+      const a = $(`a[href="#run-${CSS.escape(encodeURIComponent(r.id))}"]`); if (a) a.outerHTML = ticket(r, r.date < ymd(S.now));
+    }
   }
 
   function openHelp() {
@@ -287,6 +330,9 @@
     if (hdr && tb && 'IntersectionObserver' in window) new IntersectionObserver(([e]) => tb.classList.toggle('scrolled', !e.isIntersecting)).observe(hdr);
     fitChips(); if (document.fonts) document.fonts.ready.then(fitChips);
     Live.start(run, CT);
+    const metaEl = $('.p2 .meta');
+    if (run.date < ymd(S.now) || (run.date === ymd(S.now) && Live.ended(run))) ranLate(run).then(n => {   // finished: say how late it really ran
+      const m = metaEl; if (n >= 5 && m && m.isConnected) m.insertAdjacentHTML('afterbegin', `<span class="ran">${esc(s.ranLate.replace('{n}', n))}</span>`); });
   }
 
   // After render: measure real chip widths and keep every chip inside its tile.
@@ -425,6 +471,27 @@
     function running(run) {
       if (run.date !== ymd(now())) return false;
       try { const P = plan(run); if (!P) return false; const t = P.CT, m = minOf(now()); return m >= t.times[t.origin] - 15 && m <= t.times[t.dest] + 5; } catch (e) { return false; }
+    }
+
+    function ended(run) {   // today's trip past its timetable end (+5 min)
+      if (run.date !== ymd(now())) return false;
+      try { const P = plan(run); return !!P && minOf(now()) > P.CT.times[P.CT.dest] + 5; } catch (e) { return false; }
+    }
+
+    // page 1: {on, delay} from CTA for a trip today (on = moving, or late but coming), null = no word, timetable rule decides.
+    // Asked from 15 min before departure until 3 h after the timetable end.
+    async function peek(run) {
+      let P; try { P = plan(run); } catch (e) { return null; }
+      if (!P || run.date !== ymd(now())) return null;
+      const t = P.CT, m = minOf(now()); if (m < t.times[t.origin] - 15 || m > t.times[t.dest] + WAITLONG) return null;
+      R = run; T = t; fix = null; est = null; if (!hasLive()) return null;
+      const s = await fetchSnap(); if (S.page !== 1 || R !== run || (s && s.ageSec > GIVEUP)) return null;   // old answer: no word
+      const d = digest(s);
+      if (d.fix) return { on: true, delay: Math.round(d.fix.delay || 0) };
+      if (d.why === 'est') return { on: true, delay: Math.round(d.delay || 0) };
+      if (d.why === 'early') return { on: true, delay: null };          // CTA's times: not at our first stop yet, coming late
+      if (d.why === 'handoff') return { on: false };                    // now running as the next linked trip: this one is done
+      return null;
     }
 
     // pretend relay (?live=mock): delay=N running late (default 3), late=N leaves N min late (no data before), age=N data age (s),
@@ -593,7 +660,8 @@
       else if (V.kind === 'wait') { stub = s.stubTimetable;
         txt = `<b>${esc(s.waitDepart.replace('{t}', hm2(T.times[O[0]])))}</b> ` + esc(fix && fix.sch ? s.expectedLeave.replace('{t}', hm2(fix.eta[0].t)) : s.waitData) + ctaSmall(); }
       else if (V.kind === 'arrived') { stub = s.stubArrived; const nx = R.next && S.runs.find(r => r.id === R.next), NL = nx && S.lines[nx.line];
-        txt = `${esc(s.arrivedAt)} <b>${esc(dest)}</b>${NL ? `<small>${esc(s.linkNext.replace('{line}', NL.label.charAt(0) + NL.label.slice(1).toLowerCase()).replace('{to}', legsOf(nx).slice(-1)[0].to).replace(' ›', ''))}</small>` : ''}`; }
+        const ad = Math.round(fix ? fix.delay : (est ?? lastDelay ?? 0)), arrLate = ad >= 5 ? s.aboutLate.replace('{n}', ad) : '';   // how late it got there
+        txt = `${esc(s.arrivedAt)} <b>${esc(dest)}</b>${arrLate && !NL ? `<small>${esc(arrLate)}</small>` : ''}${NL ? `<small>${arrLate ? esc(arrLate) + ' · ' : ''}${esc(s.linkNext.replace('{line}', NL.label.charAt(0) + NL.label.slice(1).toLowerCase()).replace('{to}', legsOf(nx).slice(-1)[0].to).replace(' ›', ''))}</small>` : ''}`; }
       else { const nx = O[fix.k], f = fmt(Math.round(fix.eta[0].t));
         const lead = fix.app ? s.arriving : s.next, extra = fix.dly ? s.delayed : late;
         if (V.kind === 'live') { stub = s.stubLive; txt = `${esc(lead)} <b>${esc(stopName(nx))}</b><i class="flap">${f.t}</i><small>${esc(extra)}</small>`; }
@@ -613,7 +681,7 @@
       S.tr = null; paint(); refresh().then(() => toTrain()); timer = setInterval(paint, 2000); poll = setInterval(refresh, POLL / (S.speed > 1 ? Math.min(S.speed, 10) : 1));
       document.addEventListener('visibilitychange', refresh); }
     function stop() { clearInterval(timer); clearInterval(poll); document.removeEventListener('visibilitychange', refresh); const b = $('#tbar'); b && b.remove(); }
-    return { start, stop, running };
+    return { start, stop, running, peek, ended };
   })();
 
   boot();

@@ -183,6 +183,7 @@ a.ticket:active { transform: scale(.98); }
 .ticket .when b { font: 700 clamp(34px, 10vw, 40px)/1 var(--f-mono); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .ticket .when small { font: 700 15px var(--f-mono); }
 .ticket .from { margin-top: 3px; font-size: 15px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ticket .late { margin-top: 3px; font: 700 14px/1.2 var(--f-mono); color: var(--ink); }
 .ticket .dest { margin-top: 8px; }
 .stub { width: clamp(78px, 22vw, 96px); }
 .stub .ln { font: 700 14px/1 var(--f-mono); letter-spacing: .08em; margin: 0; }
@@ -232,6 +233,7 @@ a.ticket:active { transform: scale(.98); }
 .p2 .trip .t2 .rt { margin-left: 6px; font: 700 20px/1.2 var(--f-head); }
 .p2 .meta { margin: 6px 0 12px; font-size: 14px; line-height: 1.45; color: var(--muted); }
 .p2 .meta .sep { font-style: normal; }
+.p2 .meta .ran { display: block; margin: 10px 0 0; color: var(--ink); font: 700 14px/1.2 var(--f-mono); }
 .p2 .meta .sknote { display: inline; margin: 0; font-size: inherit; }
 .p2 .meta .sknote::before { width: 8px; height: 8px; margin-right: 5px; }
 .p2 .meta .santa-t .hat { vertical-align: -3px; margin-right: 4px; color: var(--ink); }

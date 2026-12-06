@@ -56,6 +56,7 @@
   "near": "near",
   "onTime": "On time",
   "aboutLate": "About {n} min late",
+  "ranLate": "Ran about {n} min late",
   "estTimes": "~ times are estimates",
   "noStop": "NO STOP",
   "noStopAt": "No stop at",
