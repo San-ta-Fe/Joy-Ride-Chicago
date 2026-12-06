@@ -50,6 +50,7 @@
   "stubLive": "LIVE",
   "stubSeen": "LAST SEEN",
   "notLiveShort": "Not live.",
+  "notTracked": "Not tracked. Times shown are from the timetable.",
   "guess": "Train position is a guess from the timetable.",
   "shouldArrived": "Should be there by now, by the timetable.",
   "next": "Next:",

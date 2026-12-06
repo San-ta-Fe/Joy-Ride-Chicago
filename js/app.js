@@ -162,7 +162,10 @@
     if (document.hidden) return;
     const today = ymd(S.now);
     for (const r of S.runs.filter(r => r.date === today && canLive(r))) {
-      const v = await Live.peek(r); if (S.page !== 1) return;
+      let v = await Live.peek(r); if (S.page !== 1) return;
+      if (v && v.on) (S.lvSeen = S.lvSeen || {})[r.id] = 1;
+      // a linked trip still waiting for its late train glows while the previous leg was seen running late; else timetable rule
+      if (v && v.wait) v = r.prevId && S.lvSeen && S.lvSeen[r.prevId] ? { on: true, delay: null } : null;
       if (JSON.stringify(v || null) === JSON.stringify(S.lv[r.id] || null)) continue;
       if (v) S.lv[r.id] = v; else delete S.lv[r.id];
       const a = $(`.list a[href="#run-${CSS.escape(encodeURIComponent(r.id))}"]`); if (a) a.outerHTML = ticket(r, false);
@@ -172,20 +175,33 @@
   // how late a finished trip really ran: CTA's station passings for its run that day (/api/ran, or ?ran=<json> to test),
   // matched to the trip's stops in route order (longest in-order run, -5 … +180 min of the timetable), median of (passed − timetable)
   const ranUrl = run => params.get('ran') || (S.cfg.liveEndpoint && liveOf(run) ? S.cfg.liveEndpoint.replace(/live$/, 'ran') + '?trip=' + encodeURIComponent(run.id) : '');
-  async function ranLate(run) {
+  // station passings for the trip's run that day, fetched once (today: again after 2 min)
+  async function ranGet(run) {
     const u = ranUrl(run), lv = liveOf(run); if (!u || !lv || run.date < ymd(new Date(S.now - 14 * 864e5))) return null;
-    const key = lv.run + '|' + run.date; S.ranQ = S.ranQ || {}; if (!S.ranQ[key]) S.ranQ[key] = getJSON(u).catch(() => null);
-    const a = await S.ranQ[key]; if (!a || !a.ok || !Array.isArray(a.passed)) return null;
+    const key = lv.run + '|' + run.date, q = (S.ranQ = S.ranQ || {})[key];
+    if (!q || (run.date === ymd(S.now) && Date.now() - q.t > 120000)) S.ranQ[key] = { t: Date.now(), p: getJSON(u).catch(() => null) };
+    const a = await S.ranQ[key].p; return a && a.ok && Array.isArray(a.passed) ? a : null;
+  }
+  // the trip's stops the train passed, in route order: [[stop index, min late]...] (longest in-order run, -5 … +180 min of the timetable)
+  async function ranSeq(run) {
+    const a = await ranGet(run); if (!a) return null;
     let P; try { P = plan(run); } catch (e) { return null; } if (!P) return null;
     const T = P.CT, O = T.order, toM = t => +t.slice(0, 2) * 60 + +t.slice(3, 5) + (+t.slice(6, 8) || 0) / 60, it = [];
-    a.passed.map(([n, at]) => [n, toM(at)]).sort((x, y) => x[1] - y[1]).forEach(([n, m]) => O.forEach((i, j) => {
+    const nw = new Date(S.n0 + (Date.now() - S.t0) * S.speed), cap = run.date === ymd(nw) ? nw.getHours() * 60 + nw.getMinutes() + nw.getSeconds() / 60 : 1e9;   // nothing from the future (test clocks)
+    a.passed.map(([n, at]) => [n, toM(at)]).filter(x => x[1] <= cap).sort((x, y) => x[1] - y[1]).forEach(([n, m]) => O.forEach((i, j) => {
       const d = m - T.times[i]; if (!T.info[i].sk && T.info[i].cta === n && d >= -5 && d <= 180) it.push([j, d]); }));
     const L = it.map(() => 1), pv = it.map(() => -1);
     it.forEach((x, k) => { for (let q = 0; q < k; q++) if (it[q][0] < x[0] && L[q] + 1 > L[k]) { L[k] = L[q] + 1; pv[k] = q; } });
-    let k = L.indexOf(Math.max(0, ...L)); const ds = []; while (k >= 0) { ds.push(it[k][1]); k = pv[k]; }
-    if (ds.length < 2) return null;
-    ds.sort((x, y) => x - y); return Math.round(ds[ds.length >> 1]);
+    const walk = k => { const r = []; while (k >= 0) { r.unshift(it[k]); k = pv[k]; } return r; };
+    let best = -1, end = -1; it.forEach((x, k) => { if (best < 0 || L[k] > L[best]) best = k; if (x[0] === O.length - 1 && (end < 0 || L[k] > L[end])) end = k; });
+    return { all: best < 0 ? [] : walk(best), toEnd: end < 0 ? [] : walk(end) };
   }
+  async function ranLate(run) {
+    const q = await ranSeq(run); if (!q || q.all.length < 2) return null;
+    const ds = q.all.map(x => x[1]).sort((x, y) => x - y); return Math.round(ds[ds.length >> 1]);
+  }
+  // finished: CTA saw the train pass 3+ of the trip's stops in order, ending at its last stop
+  async function ranDone(run) { const q = await ranSeq(run); return !!q && q.toEnd.length >= 3; }
   async function p1Ran(list) {
     for (const r of list) {
       if (S.lv && S.lv[r.id] && S.lv[r.id].on) continue;
@@ -486,11 +502,14 @@
       const t = P.CT, m = minOf(now()); if (m < t.times[t.origin] - 15 || m > t.times[t.dest] + WAITLONG) return null;
       R = run; T = t; fix = null; est = null; if (!hasLive()) return null;
       const s = await fetchSnap(); if (S.page !== 1 || R !== run || (s && s.ageSec > GIVEUP)) return null;   // old answer: no word
-      const d = digest(s);
+      let d = digest(s);
+      if ((S.done && S.done[run.id]) || await ranDone(run)) d = { why: 'later' };
+      if (S.page !== 1) return null;
       if (d.fix) return { on: true, delay: Math.round(d.fix.delay || 0) };
       if (d.why === 'est') return { on: true, delay: Math.round(d.delay || 0) };
       if (d.why === 'early') return { on: true, delay: null };          // CTA's times: not at our first stop yet, coming late
-      if (d.why === 'handoff') return { on: false };                    // now running as the next linked trip: this one is done
+      if (d.why === 'handoff' || d.why === 'later') return { on: false };
+      if (['notrun', 'early', 'line'].includes(d.why) && m >= t.times[t.origin] && m < t.times[t.origin] + WAITLONG) return { wait: true };   // no word on our stops yet                    // now running as the next linked trip: this one is done
       return null;
     }
 
@@ -539,6 +558,24 @@
       return getJSON(S.cfg.liveEndpoint + '?trip=' + encodeURIComponent(R.id)).catch(() => ({ ok: false, err: 'net' }));
     }
 
+    // one train does its trips in order, so this trip is over once (a) CTA's passings show the train reached its last stop (ranDone),
+    // (b) this page saw it arrive, or (c) this same answer fits a later, unlinked trip on the same run that should have started.
+    // (Dec 5, 7:03 PM: the 5:50's train ran the 4:48's Loop -> Kimball route and looked "150 min late".)
+    let inLater = false;
+    function laterFits(s) {
+      const lv = liveOf(R); if (!lv || inLater) return false;
+      const chain = new Set(); for (const k of ['prevId', 'next']) { let r = R; while (r) { chain.add(r.id); r = r[k] && S.runs.find(x => x.id === r[k]); } }
+      const t0 = T.times[T.order[0]], m = minOf(now()), keep = [R, T, fix, est]; let hit = false;
+      inLater = true;
+      try { for (const x of S.runs) {
+        const l = !chain.has(x.id) && x.date === R.date && liveOf(x); if (!l || l.run !== lv.run || l.date !== lv.date) continue;
+        let c; try { c = plan(x).CT; } catch (e) { continue; }
+        if (c.times[c.origin] <= t0 || c.times[c.origin] > m) continue;
+        R = x; T = c; fix = null; est = null; const d = digest(s); if (d.fix && !d.fix.sch) { hit = true; break; }
+      } } finally { [R, T, fix, est] = keep; inLater = false; }
+      return hit;
+    }
+
     // relay answer -> {fix} for this trip, or {why} it can't be used. Stops are sorted by time and matched to the trip in order;
     // anything past our last stop (CTA often lists the return trip) is dropped.
     function digest(s) {
@@ -561,10 +598,16 @@
           // only the next trip's stops listed (CTA does this while the train is still on our route): estimate our delay
           // from its soonest one; hand off only once our last stop is passed (by that estimate, or after being live)
           let d = null; try { const c = plan(nx).CT, i = c.order.find(i => c.info[i].cta === use[0].staNm); if (i != null) d = Math.round(use[0].t - c.times[i]); } catch (e) { /* no estimate */ }
+          if (laterFits(s)) return { why: 'later' };
           return !fix && T.times[O[O.length - 1]] + (d || 0) > minOf(now()) ? { why: 'est', delay: d || 0 } : { why: 'handoff' };
         } }
+      // live near our end and the soonest stop is off our route: the train has left it (it may skip our last stop: tonight's 5:50 went Mart -> Wells, not Clark/Lake)
+      if (fix && fix.k >= O.length - 3 && !idx[use[0].staNm]) return { why: 'handoff' };
       // once the list leaves our route, the rest is the train's next trip (other lines reuse names: Brown and Orange both have Western, Kedzie)
-      const f1 = use.findIndex(e => idx[e.staNm]), cut = f1 < 0 ? -1 : use.findIndex((e, k) => k > f1 && !idx[e.staNm]); if (cut > 0) use.length = cut;
+      const f1 = use.findIndex(e => idx[e.staNm]), cut = f1 < 0 ? -1 : use.findIndex((e, k) => k > f1 && !idx[e.staNm]);
+      // ...but leaving it 3+ stops before our end means the train is going elsewhere (tonight it touched the Loop, then turned back to Kimball, not Midway)
+      if (cut > 0 && Math.max(...idx[use[cut - 1].staNm]) < O.length - 3) return { why: 'line' };
+      if (cut > 0) use.length = cut;
       // not locked on yet and our stops come up in reverse order: the train is still heading toward our first stop
       const on = use.filter(e => idx[e.staNm]);
       if (!fix && on.length > 1 && Math.min(...idx[on[0].staNm]) > Math.max(...idx[on[1].staNm])) return { why: 'line' };
@@ -579,8 +622,9 @@
       // not live yet and CTA's times say the train reaches our first stop later (e.g. still on the previous trip's route): wait
       if (!fix && kept[0].j > 0 && kept[0].t - (T.times[O[kept[0].j]] - T.times[O[0]]) > minOf(now()) + 5) return { why: 'early' };
       if (fix && kept[0].j < fix.k - 1) return { why: 'stop' };            // would jump back 2+ stops: ignore this answer
-      const lk = kept[kept.length - 1];
-      return { fix: { k: kept[0].j, eta: kept, delay: Math.round(lk.t - T.times[O[lk.j]]), sch: kept.every(e => e.isSch === '1'),
+      const lk = kept[kept.length - 1], dl = Math.round(lk.t - T.times[O[lk.j]]);
+      if (laterFits(s)) return { why: 'later' };
+      return { fix: { k: kept[0].j, eta: kept, delay: dl, sch: kept.every(e => e.isSch === '1'),
         app: kept[0].isApp === '1', dly: kept[0].isDly === '1', ageSec: +s.ageSec || 0, recv: now().getTime() } };
     }
 
@@ -607,7 +651,7 @@
         if (kind === 'live') { seg = Math.max(fix.k - 1, 0); prog = fix.k === 0 ? 0 : Math.min(Math.max((m - tl[seg]) / Math.max(tl[fix.k] - tl[seg], .1), 0), .95); }
         else [seg, prog] = place(tl, m);                                    // no fresh data: follow CTA's last predicted times
         if (seg < lastSeg && lastSeg - seg < 2) { seg = lastSeg; prog = 0; }
-      } else if (hasLive() && !everLive && est == null && m >= P0 && m < P0 + (['notrun', 'early'].includes(lastWhy) ? WAITLONG : WAITMAX) + (fix && fix.sch ? Math.max(fix.delay, 0) : 0)) {
+      } else if (hasLive() && !everLive && est == null && m >= P0 && m < P0 + (['notrun', 'early', 'line'].includes(lastWhy) ? WAITLONG : WAITMAX) + (fix && fix.sch ? Math.max(fix.delay, 0) : 0)) {
         kind = 'wait'; seg = 0; prog = 0;                                   // should have left; hold at the first stop until live data comes
       } else { kind = 'plan'; [seg, prog] = place(O.map(i => T.times[i] + (est ?? lastDelay ?? 0)), m); }
       lastSeg = seg;
@@ -622,6 +666,7 @@
     function paint() {
       if (S.page !== 2) return stop();
       const V = view(), s = S.str, O = T.order;
+      if (V.kind === 'arrived') (S.done = S.done || {})[R.id] = 1;   // remembered while the page is open: it can't go live again
       const note = $('#lnote'); if (note) note.hidden = V.today;   // the banner explains on trip day
       // estimated from the next trip's predictions: upcoming stops show timetable + delay, hatched and with "~" (the map is otherwise timetable)
       const ed = V.kind === 'plan' && est != null && V.delay >= LATE ? est : null, mNow = minOf(now());
@@ -654,7 +699,8 @@
       let stub, txt;
       if (V.kind === 'plan') { stub = s.stubTimetable;
         const m = minOf(now()), t0 = T.times[O[0]], t1 = T.times[O[O.length - 1]];
-        txt = everLive ? `<b>${esc(s.liveLost)}</b>${V.delay >= LATE ? `<small>${esc(late)}</small>` : ''}${ctaSmall()}`
+        txt = !everLive && hasLive() && m >= t0 + WAITLONG && s.notTracked ? `<b>${esc(s.notTracked)}</b>`   // waited 3 h with no word on its stops: say nothing about the train
+          : everLive ? `<b>${esc(s.liveLost)}</b>${V.delay >= LATE ? `<small>${esc(late)}</small>` : ''}${ctaSmall()}`
           : m < t0 && hasLive() ? `<b>${esc(t0 - m > 60 ? s.leavesAtS.replace('{t}', hm2(t0)) : s.leavesInS.replace('{n}', Math.ceil(t0 - m)))}</b><small>${esc(s.goesLive)}</small>`
           : `<b>${esc(s.notLiveShort)}</b> ` + esc(m < t0 ? (t0 - m > 60 ? s.leavesAt.replace('{t}', hm2(t0)) : s.leavesIn.replace('{n}', Math.ceil(t0 - m))) : m >= t1 + (est || 0) ? s.shouldArrived : s.guess) + (est != null && V.delay >= LATE ? ` <small>${esc(late)} · ${esc(s.estTimes || '')}</small>` : ''); }
       else if (V.kind === 'wait') { stub = s.stubTimetable;
@@ -670,10 +716,13 @@
       const ann = stub + '. ' + bar.querySelector('.tx').textContent.replace(/\d+ (s|min) ago/, '').replace(/Leaves in \d+ min/, '');
       if (ann !== bar._ann) { bar._ann = ann; bar.querySelector('.sr').textContent = ann; }
     }
-    async function refresh() { if (document.hidden) return; const d = digest(await fetchSnap()); lastWhy = d.why || null;
+    async function refresh() { if (document.hidden) return; const run = R; let d = digest(await fetchSnap());
+      if (R !== run) return;
+      if (arrived || (S.done && S.done[R.id]) || await ranDone(R)) d = { why: 'later' };   // arrived stays arrived (keeps its last delay)   // trip already over: any match is a later trip's train
+      if (R !== run) return; lastWhy = d.why || null;
       if (d.fix) { fix = d.fix; est = null; rej = 'none'; if (!d.fix.sch) everLive = true; }
       else if (d.why === 'est') { est = d.delay; rej = 'line'; }        // guessed from the next trip's times: hollow icon, shifted by the delay
-      else if (d.why === 'handoff') arrived = true;                       // same run number now on the next line: this trip is done
+      else if (d.why === 'handoff' || d.why === 'later') { arrived = true; (S.done = S.done || {})[R.id] = 1; }                       // same run number now on the next line: this trip is done
       else if (['fault', 'line', 'stop', 'early'].includes(d.why)) rej = d.why === 'early' ? 'stop' : d.why;     // bad answer: ignored, the last good one is kept
       paint(); }
     function start(run, t) { stop(); R = run; T = t; fix = null; lastDelay = 0; est = null; lastWhy = null; arrived = false; everLive = false; lastSeg = -1; kindWas = null; rej = 'none';
