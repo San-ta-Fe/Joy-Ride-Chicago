@@ -144,6 +144,8 @@ a.ticket:active { transform: scale(.98); }
 @media (prefers-reduced-motion: reduce) { #train, #train.glide { transition: none; } }
 /* skipped stop (data/skips.json): sign-grey panel, name stays readable */
 .chip.sk b { background: #565A5C; color: #fff; font-size: 12px; letter-spacing: .06em; }
+/* estimated time (timetable + delay, not live): "~" prefix plus diagonal hatch, so it never relies on color */
+.chip.est b { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.28) 0 3px, transparent 3px 7px); font-style: italic; }
 .chip.sk span { color: var(--muted); font-weight: 400; }
 .dot.sk { border-color: var(--muted); background: var(--bg); }
 .stops li.sk span, .stops li.sk b { color: var(--muted); }

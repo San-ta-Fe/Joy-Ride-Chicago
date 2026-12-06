@@ -6,6 +6,7 @@
 //                           keeps the last good answer 10 min so short CTA errors don't blank the train. Needs secret CTA_KEY.
 //   GET  /admin/log         raw CTA answers by day and run (needs ?key=); &day=&run= one run; &format=json to export or replay
 //   cron every minute       polls CTA for runs whose trips are in their window (logs, passed times) even if nobody is watching
+//                           and logs CTA train locations (ttpositions) for those runs as run "<rn>:pos" (test logging, not used by the app)
 //   cron daily              deletes counts older than 400 days, CTA log older than 60 days
 // Privacy: no cookies, no IDs, no IP addresses, no timestamps finer than the day. See claude/usage-analytics.md.
 
@@ -192,6 +193,25 @@ async function live(url, env) {
   return J(d.ok ? { ok: true, ageSec: Math.max(0, Math.round((Date.now() - d.tmstMs) / 1000)), eta: d.eta } : { ok: false, err: d.err }, 10);
 }
 
+// test logging only (the app does not use it yet): CTA "train locations" (ttpositions) once per timer tick, kept for our runs only.
+// Logged as run "<rn>:pos", src "positions", so the run's own log, its JSON export and replay stay ttfollow-only.
+const POS_RT = 'Red,Blue,Brn,G,Org,P,Pink,Y';
+export async function logPositions(env, due) {
+  const t0 = Date.now(); let status = 0, raw = '', j = null;
+  try {
+    const r = await fetch(`https://lapi.transitchicago.com/api/1.0/ttpositions.aspx?key=${encodeURIComponent(env.CTA_KEY)}&rt=${POS_RT}&outputType=JSON`);
+    status = r.status; raw = await r.text(); try { j = JSON.parse(raw); } catch (e) { /* kept raw */ }
+  } catch (e) { raw = String(e).slice(0, 200); }
+  raw = raw.split(env.CTA_KEY).join('KEY');
+  const ms = Date.now() - t0, c = (j && j.ctatt) || {};
+  for (const [rn, ids] of Object.entries(due)) {
+    const route = [].concat(c.route || []).map(x => ({ '@name': x['@name'], train: [].concat(x.train || []).filter(t => t && String(t.rn) === rn) })).filter(x => x.train.length);
+    const n = route.reduce((k, x) => k + x.train.length, 0);
+    const note = status !== 200 ? 'http:' + status : !j ? 'notjson' : c.errCd && c.errCd !== '0' ? 'err:' + c.errCd : 'pos n=' + n;
+    await logAnswer(env, rn + ':pos', ids.join(','), 'positions', status, ms, j ? JSON.stringify({ ctatt: { tmst: c.tmst, errCd: c.errCd, errNm: c.errNm, route } }) : raw.slice(0, 2000), note);
+  }
+}
+
 // timer: every minute, poll runs whose trips are within 30 min before departure to 150 min after
 export async function pollDue(env, nowMs = Date.now()) {
   if (!env.CTA_KEY || !env.DB) return 0;
@@ -200,6 +220,7 @@ export async function pollDue(env, nowMs = Date.now()) {
   for (const r of runs) { const d = dep(r);
     if (r.live && r.live.run && r.live.date === today && d != null && m >= d - 30 && m <= d + 150) (due[r.live.run] = due[r.live.run] || []).push(r.id); }
   for (const [rn, ids] of Object.entries(due)) await fresh(env, rn, ids.join(','), 'cron');
+  if (Object.keys(due).length) await logPositions(env, due).catch(() => {});
   return Object.keys(due).length;
 }
 
@@ -226,7 +247,7 @@ async function logPage(url, env) {
       { headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="cta-${d}-run${rn}.json"` } });
   const trip = ((results[0] || {}).trips || '').split(',')[0], json = `/admin/log?key=${K}&day=${d}&run=${encodeURIComponent(rn)}&format=json`;
   return new Response(head(`Run ${rn}, ${d}`) + `<p><a href="?key=${K}">‹ All runs</a> · <a href="${esc(json)}">Download JSON</a>` +
-    (trip && results.length ? ` · <a href="/?live=replay&log=${encodeURIComponent(json)}&now=${esc(results[0].at.slice(0, 16))}&speed=10#run-${encodeURIComponent(trip)}">Replay in the app (10×)</a>` : '') + `</p>` +
+    (trip && results.length && !rn.endsWith(':pos') ? ` · <a href="/?live=replay&log=${encodeURIComponent(json)}&now=${esc(results[0].at.slice(0, 16))}&speed=10#run-${encodeURIComponent(trip)}">Replay in the app (10×)</a>` : '') + `</p>` +
     (passed.length ? `<p>Passed: ${passed.map(p => `${esc(p.station)} ${esc(p.at.slice(11, 16))}`).join(' · ')}</p>` : '') +
     '<table><tr><th>Time</th><th>×</th><th>HTTP / ms</th><th>Flags</th><th>Answer</th></tr>' +
     results.map(r => `<tr class="${ODD.test(r.note || '') ? 'odd' : ''}"><td>${esc(r.at.slice(11))}${r.repeats > 1 ? `<br><small>to ${esc(r.last_at.slice(11))}</small>` : ''}<br><small>${esc(r.src)}</small></td><td>${r.repeats}</td><td>${r.status} / ${r.ms}</td><td><code>${esc(r.note)}</code></td>
