@@ -486,7 +486,8 @@
       // label once the soonest stop is on our route and our first stop isn't still ahead of it; past our route = handed off
       const own = !rts.length || rts.some(r => lines.includes(r)), chain = [pv, nx].filter(Boolean).map(r => RT[r.line]);
       if (!own && !rts.some(r => chain.includes(r))) return { why: 'line' };
-      const use = (own ? good.filter(e => !e.rt || lines.includes(e.rt)) : good).map(e => Object.assign({}, e, { t: clk(e.arrT) })).sort((a, b) => a.t - b.t);
+      // same run, so a linked trip's label is the same train (CTA mixes them: tonight Brown stops came as "Orange Line", Loop stops as "Brown Line")
+      const use = (own ? good.filter(e => !e.rt || lines.includes(e.rt) || chain.includes(e.rt)) : good).map(e => Object.assign({}, e, { t: clk(e.arrT) })).sort((a, b) => a.t - b.t);
       if (!own) { const o = use.findIndex(e => e.staNm === nameOf(O[0]));
         if (!idx[use[0].staNm] || o > 0) {
           if (!(nx && rts.includes(RT[nx.line]) && o < 0)) return { why: 'line' };
@@ -495,6 +496,8 @@
           let d = null; try { const c = plan(nx).CT, i = c.order.find(i => c.info[i].cta === use[0].staNm); if (i != null) d = Math.round(use[0].t - c.times[i]); } catch (e) { /* no estimate */ }
           return !fix && T.times[O[O.length - 1]] + (d || 0) > minOf(now()) ? { why: 'est', delay: d || 0 } : { why: 'handoff' };
         } }
+      // once the list leaves our route, the rest is the train's next trip (other lines reuse names: Brown and Orange both have Western, Kedzie)
+      const f1 = use.findIndex(e => idx[e.staNm]), cut = f1 < 0 ? -1 : use.findIndex((e, k) => k > f1 && !idx[e.staNm]); if (cut > 0) use.length = cut;
       // not locked on yet and our stops come up in reverse order: the train is still heading toward our first stop
       const on = use.filter(e => idx[e.staNm]);
       if (!fix && on.length > 1 && Math.min(...idx[on[0].staNm]) > Math.max(...idx[on[1].staNm])) return { why: 'line' };
