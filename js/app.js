@@ -201,6 +201,18 @@
     const ds = q.all.map(x => x[1]).sort((x, y) => x - y); return Math.round(ds[ds.length >> 1]);
   }
   // finished: CTA saw the train pass 3+ of the trip's stops in order, ending at its last stop
+  // opened while CTA's answer doesn't fit the trip: the recorded passings cover it from its first stops to well past halfway (5+ stops, in order)
+  // and the soonest stop CTA lists now is off its route -> the train has done this trip (it may skip the last stops: Dec 5's 5:50 at 7:20 PM).
+  // Returns the delay from the passings, or null.
+  async function ranMostly(run, snap) {
+    if (!snap || !snap.ok || !snap.eta || !snap.eta.length) return null;
+    const q = await ranSeq(run); if (!q || q.all.length < 5) return null;
+    let P; try { P = plan(run); } catch (e) { return null; } const T = P.CT, n = T.order.length, names = new Set(T.order.map(i => T.info[i].cta));
+    if (q.all[0][0] > 3 || q.all[q.all.length - 1][0] < 0.6 * (n - 1)) return null;
+    const soon = snap.eta.filter(e => e.isFlt !== '1').slice().sort((a, b) => a.arrT < b.arrT ? -1 : 1)[0];
+    if (!soon || names.has(soon.staNm)) return null;
+    const ds = q.all.map(x => x[1]).sort((x, y) => x - y); return Math.round(ds[ds.length >> 1]);
+  }
   async function ranDone(run) { const q = await ranSeq(run); return !!q && q.toEnd.length >= 3; }
   async function p1Ran(list) {
     for (const r of list) {
@@ -503,7 +515,7 @@
       R = run; T = t; fix = null; est = null; if (!hasLive()) return null;
       const s = await fetchSnap(); if (S.page !== 1 || R !== run || (s && s.ageSec > GIVEUP)) return null;   // old answer: no word
       let d = digest(s);
-      if ((S.done && S.done[run.id]) || await ranDone(run)) d = { why: 'later' };
+      if ((S.done && S.done[run.id]) || await ranDone(run) || (!d.fix && await ranMostly(run, s) != null)) d = { why: 'later' };
       if (S.page !== 1) return null;
       if (d.fix) return { on: true, delay: Math.round(d.fix.delay || 0) };
       if (d.why === 'est') return { on: true, delay: Math.round(d.delay || 0) };
@@ -716,9 +728,10 @@
       const ann = stub + '. ' + bar.querySelector('.tx').textContent.replace(/\d+ (s|min) ago/, '').replace(/Leaves in \d+ min/, '');
       if (ann !== bar._ann) { bar._ann = ann; bar.querySelector('.sr').textContent = ann; }
     }
-    async function refresh() { if (document.hidden) return; const run = R; let d = digest(await fetchSnap());
+    async function refresh() { if (document.hidden) return; const run = R, snap = await fetchSnap(); let d = digest(snap);
       if (R !== run) return;
-      if (arrived || (S.done && S.done[R.id]) || await ranDone(R)) d = { why: 'later' };   // arrived stays arrived (keeps its last delay)   // trip already over: any match is a later trip's train
+      if (arrived || (S.done && S.done[R.id]) || await ranDone(R)) d = { why: 'later' };
+      else if (!d.fix && !fix) { const r = await ranMostly(R, snap); if (r != null) { d = { why: 'later' }; lastDelay = r; } }   // arrived stays arrived (keeps its last delay)   // trip already over: any match is a later trip's train
       if (R !== run) return; lastWhy = d.why || null;
       if (d.fix) { fix = d.fix; est = null; rej = 'none'; if (!d.fix.sch) everLive = true; }
       else if (d.why === 'est') { est = d.delay; rej = 'line'; }        // guessed from the next trip's times: hollow icon, shifted by the delay
