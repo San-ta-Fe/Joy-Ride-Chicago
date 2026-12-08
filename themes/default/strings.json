@@ -2,6 +2,7 @@
   "appName": "Stop by Stop",
   "tagline": "Tap a train to see every stop.",
   "to": "TO",
+  "parkedAt": "PARKED AT",
   "back": "Trains",
   "notLive": "Estimated times.",
   "earlier": "Earlier trips",

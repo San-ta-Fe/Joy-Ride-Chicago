@@ -28,7 +28,7 @@
    "name": "Cicero",
    "x": 187,
    "y": 853,
-   "offsetMin": 3,
+   "offsetMin": 1,
    "trk": {
     "m": [
      [
@@ -46,7 +46,7 @@
    "name": "Kostner",
    "x": 227,
    "y": 853,
-   "offsetMin": 7,
+   "offsetMin": 3,
    "trk": {
     "m": [
      [
@@ -64,7 +64,7 @@
    "name": "Pulaski",
    "x": 267,
    "y": 853,
-   "offsetMin": 8,
+   "offsetMin": 4,
    "trk": {
     "m": [
      [
@@ -82,7 +82,7 @@
    "name": "Central Park",
    "x": 307,
    "y": 853,
-   "offsetMin": 10,
+   "offsetMin": 6,
    "trk": {
     "m": [
      [
@@ -100,7 +100,7 @@
    "name": "Kedzie",
    "x": 347,
    "y": 853,
-   "offsetMin": 12,
+   "offsetMin": 7,
    "trk": {
     "m": [
      [
@@ -118,7 +118,7 @@
    "name": "California",
    "x": 387,
    "y": 853,
-   "offsetMin": 14,
+   "offsetMin": 8,
    "trk": {
     "m": [
      [
@@ -136,7 +136,7 @@
    "name": "Western",
    "x": 427,
    "y": 853,
-   "offsetMin": 15,
+   "offsetMin": 10,
    "trk": {
     "m": [
      [
@@ -154,7 +154,7 @@
    "name": "Damen",
    "x": 467,
    "y": 853,
-   "offsetMin": 17,
+   "offsetMin": 11,
    "trk": {
     "m": [
      [
@@ -172,7 +172,7 @@
    "name": "18th",
    "x": 491,
    "y": 838,
-   "offsetMin": 19,
+   "offsetMin": 13,
    "trk": {
     "m": [
      [
@@ -202,7 +202,7 @@
    "name": "Polk",
    "x": 491,
    "y": 817,
-   "offsetMin": 21,
+   "offsetMin": 15,
    "trk": {
     "m": [
      [
@@ -220,7 +220,7 @@
    "name": "Ashland",
    "x": 528,
    "y": 745,
-   "offsetMin": 25,
+   "offsetMin": 18,
    "trk": {
     "m": [
      [
@@ -250,7 +250,7 @@
    "name": "Morgan",
    "x": 547.7,
    "y": 744.6,
-   "offsetMin": 27,
+   "offsetMin": 20,
    "trk": {
     "m": [
      [
@@ -268,7 +268,7 @@
    "name": "Clinton",
    "x": 568,
    "y": 745,
-   "offsetMin": 29,
+   "offsetMin": 21,
    "trk": {
     "m": [
      [
@@ -287,7 +287,7 @@
    "x": 133,
    "y": 1015,
    "inset": true,
-   "offsetMin": 32,
+   "offsetMin": 24,
    "mx": 619.2,
    "my": 745.0,
    "trk": {
@@ -308,7 +308,7 @@
    "x": 250.7,
    "y": 1083.4,
    "inset": true,
-   "offsetMin": 35,
+   "offsetMin": 26,
    "mx": 644.4,
    "my": 759.9,
    "trk": {
@@ -355,7 +355,7 @@
    "x": 251,
    "y": 1148,
    "inset": true,
-   "offsetMin": 36,
+   "offsetMin": 27,
    "mx": 644.4,
    "my": 775.9,
    "trk": {
@@ -387,7 +387,7 @@
    "y": 1205,
    "inset": true,
    "shortName": "Library",
-   "offsetMin": 39,
+   "offsetMin": 29,
    "mx": 631.3,
    "my": 787.8,
    "trk": {
@@ -438,7 +438,7 @@
    "x": 129,
    "y": 1205,
    "inset": true,
-   "offsetMin": 40,
+   "offsetMin": 30,
    "mx": 617.4,
    "my": 787.3,
    "trk": {
@@ -469,7 +469,7 @@
    "x": 86,
    "y": 1137,
    "inset": true,
-   "offsetMin": 41,
+   "offsetMin": 32,
    "mx": 608.7,
    "my": 773.7,
    "trk": {
@@ -520,7 +520,7 @@
    "x": 86,
    "y": 1084,
    "inset": true,
-   "offsetMin": 42,
+   "offsetMin": 33,
    "mx": 608.6,
    "my": 761.7,
    "trk": {
@@ -547,7 +547,7 @@
    }
   }
  ],
- "note_offsets": "Averaged from live predictions. State/Lake (closed long term) is removed from this line and the maps; neighbours keep their measured times.",
+ "note_offsets": "Measured Dec 8 2026 from CTA live train positions, Dec 4-6 2026 (trains starting 1-8 PM, about 100+ trips per stop, median time between stations), rounded down so no stop shows later than the real train. One time per stop serves both directions, so trips out of the Loop run 1-4 min early. State/Lake (closed long term) is removed from this line and the maps.",
  "links": [
   [
    20,

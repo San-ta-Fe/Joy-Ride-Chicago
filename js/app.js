@@ -115,16 +115,16 @@
   function ticket(run, past, withDate) {
     const legs = legsOf(run), L = S.lines[run.line] || { label: run.line.toUpperCase(), color: '#565A5C', text: '#fff' };
     const L2 = legs.length > 1 ? S.lines[legs[legs.length - 1].line] : null;
-    const t = fmt(hm(run.depart)), today = run.date === ymd(S.now), lv = today && !past && S.lv && S.lv[run.id], go = today && !past && (lv ? lv.on : Live.running(run)), ranN = S.ranN && S.ranN[run.id];   // lv: what CTA says (late trains keep glowing)
+    const t = fmt(hm(run.depart)), today = run.date === ymd(S.now), pk = !!run.parked, lv = today && !past && !pk && S.lv && S.lv[run.id], go = today && !past && !pk && (lv ? lv.on : Live.running(run)), ranN = !pk && S.ranN && S.ranN[run.id];   // pk: train parked at one station (photos), no ride, never live   // lv: what CTA says (late trains keep glowing)
     const shortN = (line, n) => { const x = S.stations[line] && S.stations[line].stations.find(y => y.name === n); return (x && x.shortName) || n; };
     const dest = run.toLabel || legs[legs.length - 1].to, sa = past ? [] : santa(run, run._ct);
-    const aria = `${t.t} ${t.ap}, ${longLabel(run.date)}, ${L.label}${L2 ? ' then ' + L2.label : ''} line${run.from ? ' from ' + run.from : ''}, to ${dest}${sa.length ? '. ' + sa.map(x => x.text).join('. ') : ''}`;
+    const aria = `${t.t} ${t.ap}, ${longLabel(run.date)}, ${L.label}${L2 ? ' then ' + L2.label : ''} line${pk ? ', parked at ' + dest : `${run.from ? ' from ' + run.from : ''}, to ${dest}`}${sa.length ? '. ' + sa.map(x => x.text).join('. ') : ''}`;
     // time first (it is the start time, so the start station sits right under it), then "TO" like other tracking apps; the date is a small label
-    const from = run.from || (run._ct ? run._ct.info[run._ct.origin].name : '');
-    let nStops = 0; try { const P = plan(run); if (P) nStops = P.CT.order.length; } catch (e) { /* no station data */ }
+    const from = pk ? '' : run.from || (run._ct ? run._ct.info[run._ct.origin].name : '');
+    let nStops = 0; if (!pk) try { const P = plan(run); if (P) nStops = P.CT.order.length; } catch (e) { /* no station data */ }
     const inner = `<div class="body">${withDate ? `<div class="date">${esc(dayLabel(run.date))}</div>` : ''}
       <div class="when"><b>${t.t}</b><small>${t.ap}</small>${go ? `<span class="tag run">${esc(S.str.onTheWay)}</span>` : ''}</div>${from ? `<div class="from">${esc(S.str.from)} ${esc(shortN(run.line, from))}</div>` : ''}
-      ${go && lv && lv.delay >= 5 ? `<div class="late">${esc(S.str.aboutLate.replace('{n}', Math.round(lv.delay)))}</div>` : !go && ranN >= 5 ? `<div class="late">${esc(S.str.ranLate.replace('{n}', ranN))}</div>` : ''}<div class="dest"><small>${esc(S.str.to)}</small><span>${esc(run.toLabel || shortN(legs[legs.length - 1].line, dest))}</span></div></div>${santaTag(sa)}
+      ${go && lv && lv.delay >= 5 ? `<div class="late">${esc(S.str.aboutLate.replace('{n}', Math.round(lv.delay)))}</div>` : !go && ranN >= 5 ? `<div class="late">${esc(S.str.ranLate.replace('{n}', ranN))}</div>` : ''}<div class="dest"><small>${esc(pk ? S.str.parkedAt : S.str.to)}</small><span>${esc(run.toLabel || shortN(legs[legs.length - 1].line, dest))}</span></div></div>${santaTag(sa)}
       ${past ? `<span class="stamp" aria-hidden="true">${esc(S.str.past)}</span>` : ''}
       <div class="stub${L2 ? ' two' : ''}" style="--lc:${L.color};--lt:${L.text}"><div class="ln">${esc(L.label)}</div>${past ? '' : ARW}${nStops ? `<div class="ns">${nStops} ${esc(S.str.stops)}</div>` : ''}${L2 ? `<div class="ln2" style="background:${L2.color};color:${L2.text}">+ ${esc(L2.label)}</div>` : ''}</div>`;
     return `<a class="ticket${past ? ' past' : ''}${go ? ' go' : ''}${sa.length ? ' has-santa' : ''}" href="#run-${encodeURIComponent(run.id)}" aria-label="${esc((go ? S.str.onTheWay + ', ' + (lv && lv.delay >= 5 ? S.str.aboutLate.replace('{n}', Math.round(lv.delay)) + ', ' : '') : '') + aria + (!go && ranN >= 5 ? ', ' + S.str.ranLate.replace('{n}', ranN) : '') + (past ? ', ' + S.str.past : ''))}">${inner}</a>`;
@@ -329,7 +329,7 @@
 
   // CTA's own Train Tracker for the train (config ctaRun, or per trip ctaRun in runs.json)
   const liveOf = run => { if (run.live) return run.live; const n = run.ctaRun ?? S.cfg.ctaRun; return n ? { run: String(n), date: run.date } : null; };
-  const canLive = run => ['mock', 'replay'].includes(params.get('live')) || (!!S.cfg.liveEndpoint && !!liveOf(run));
+  const canLive = run => !run.parked && (['mock', 'replay'].includes(params.get('live')) || (!!S.cfg.liveEndpoint && !!liveOf(run)));
   const ctaUrl = run => { const n = run.ctaRun || S.cfg.ctaRun; return n && S.cfg.ctaFollowUrl ? S.cfg.ctaFollowUrl.replace('{run}', encodeURIComponent(n)) : ''; };
 
   // Linked trips (same train, next line): "after": "<id>" starts where that trip ends, when it gets there.
@@ -378,13 +378,13 @@
     const tf = fmt(hm(run.depart)), tdest = run.toLabel || legsOf(run).slice(-1)[0].to, lg = legsOf(run), L2 = lg.length > 1 ? S.lines[lg[lg.length - 1].line] : null;
     // compact head (no ticket): line label + date, then time and route, then one muted line with the notes, so the map shows without scrolling
     const tripHead = `<div class="t1"><span class="lchip">${esc(L.label)}</span>${L2 ? `<span class="lchip" style="background:${L2.color};color:${L2.text}">${esc(L2.label)}</span>` : ''}<span>${esc(dayLabel(run.date))}</span>${past ? `<span class="pst">${esc(s.past)}</span>` : ''}</div>
-      <h1 class="t2" tabindex="-1"><b>${tf.t}</b><small>${tf.ap}</small><span class="rt">${esc(run.from || CT.info[CT.origin].name)} → ${esc(tdest)}</span></h1>`;
-    const sas = santa(run, CT), meta = [run.date <= ymd(S.now) ? '' : `<span id="lnote">${esc(canLive(run) ? s.liveOn.replace('{d}', dayLabel(run.date)) : s.notLive)}</span>`, skNote,
+      <h1 class="t2" tabindex="-1"><b>${tf.t}</b><small>${tf.ap}</small><span class="rt">${run.parked ? esc(s.parkedAt.charAt(0) + s.parkedAt.slice(1).toLowerCase() + ' ' + tdest) : `${esc(run.from || CT.info[CT.origin].name)} → ${esc(tdest)}`}</span></h1>`;
+    const sas = santa(run, CT), meta = [run.date <= ymd(S.now) || run.parked ? '' : `<span id="lnote">${esc(canLive(run) ? s.liveOn.replace('{d}', dayLabel(run.date)) : s.notLive)}</span>`, skNote,
       sas.map(x => `<span class="santa-t sr">${HAT}${esc(x.text)}</span>`).join(''), run.info ? `<span class="info">${esc(run.info)}</span>` : '',
       linked(run, 'prev')]
       .filter(Boolean).join('');
     document.documentElement.dataset.page = '2';
-    $('#app').innerHTML = `<div class="topbar">${backBtn}<span class="tb-t">${tf.t} ${tf.ap} · ${esc(s.to.toLowerCase())} ${esc(tdest)}</span></div>
+    $('#app').innerHTML = `<div class="topbar">${backBtn}<span class="tb-t">${tf.t} ${tf.ap} · ${esc((run.parked ? s.parkedAt : s.to).toLowerCase())} ${esc(tdest)}</span></div>
       <div class="wrap p2${up < 0 ? ' up' : ''}" style="--lc:${L.color};--lt:${L.text}">
       <div class="side"><div class="trip hdr">${tripHead}</div><div class="meta">${meta}</div></div>
       <div class="tiles">${up < 0 ? linked(run, 'next') + maps : maps + linked(run, 'next')}
@@ -392,14 +392,14 @@
       <footer class="foot"><p>${esc(s.mapCredit)}</p><p>${esc(s.footer)}</p></footer></div></div>`;
     bind(); scrollTo(0, 0); Track.view('trip'); Track.trip(run, via);
     $('.stops').addEventListener('toggle', e => { if (e.target.open) Track.send({ e: 'list_open' }); });
-    document.title = `${tf.t} ${tf.ap} ${L.label.charAt(0) + L.label.slice(1).toLowerCase()} to ${tdest} · ${s.shortName || s.appName}`;
+    document.title = `${tf.t} ${tf.ap} ${L.label.charAt(0) + L.label.slice(1).toLowerCase()} ${(run.parked ? s.parkedAt : s.to).toLowerCase()} ${tdest} · ${s.shortName || s.appName}`;
     if (S.navigated) $('.p2 h1').focus({ preventScroll: true }); S.navigated = true;
     const hdr = $('.p2 .trip'), tb = $('.topbar');
     if (hdr && tb && 'IntersectionObserver' in window) new IntersectionObserver(([e]) => tb.classList.toggle('scrolled', !e.isIntersecting)).observe(hdr);
     fitChips(); if (document.fonts) document.fonts.ready.then(fitChips);
-    Live.start(run, CT);
+    if (run.parked) Live.stop(); else Live.start(run, CT);   // parked: no ride, nothing to track
     const metaEl = $('.p2 .meta');
-    if (run.date < ymd(S.now) || (run.date === ymd(S.now) && Live.ended(run))) ranLate(run).then(n => {   // finished: say how late it really ran
+    if (!run.parked && (run.date < ymd(S.now) || (run.date === ymd(S.now) && Live.ended(run)))) ranLate(run).then(n => {   // finished: say how late it really ran
       const m = metaEl; if (n >= 5 && m && m.isConnected) m.insertAdjacentHTML('afterbegin', `<span class="ran">${esc(s.ranLate.replace('{n}', n))}<small>${esc(s.ranNote)}</small></span>`); });
   }
 

@@ -35,7 +35,7 @@
    "name": "87th",
    "x": 616.1,
    "y": 1238.5,
-   "offsetMin": 2,
+   "offsetMin": 1,
    "trk": {
     "m": [
      [
@@ -53,7 +53,7 @@
    "name": "79th",
    "x": 616.1,
    "y": 1208.5,
-   "offsetMin": 5,
+   "offsetMin": 4,
    "trk": {
     "m": [
      [
@@ -71,7 +71,7 @@
    "name": "69th",
    "x": 616.1,
    "y": 1178.5,
-   "offsetMin": 7,
+   "offsetMin": 6,
    "trk": {
     "m": [
      [
@@ -89,7 +89,7 @@
    "name": "63rd",
    "x": 616.1,
    "y": 1148.5,
-   "offsetMin": 10,
+   "offsetMin": 8,
    "trk": {
     "m": [
      [
@@ -107,7 +107,7 @@
    "name": "Garfield",
    "x": 616.1,
    "y": 1090.5,
-   "offsetMin": 12,
+   "offsetMin": 10,
    "trk": {
     "m": [
      [
@@ -125,7 +125,7 @@
    "name": "47th",
    "x": 616.1,
    "y": 1044.5,
-   "offsetMin": 14,
+   "offsetMin": 12,
    "trk": {
     "m": [
      [
@@ -143,7 +143,7 @@
    "name": "Sox-35th",
    "x": 616.1,
    "y": 968.5,
-   "offsetMin": 17,
+   "offsetMin": 14,
    "trk": {
     "m": [
      [
@@ -161,7 +161,7 @@
    "name": "Cermak-Chinatown",
    "x": 616.1,
    "y": 864.5,
-   "offsetMin": 21,
+   "offsetMin": 17,
    "trk": {
     "m": [
      [
@@ -179,7 +179,7 @@
    "name": "Roosevelt",
    "x": 634.1,
    "y": 847.0,
-   "offsetMin": 24,
+   "offsetMin": 20,
    "trk": {
     "m": [
      [
@@ -197,7 +197,7 @@
    "name": "Harrison",
    "x": 628.6,
    "y": 819.0,
-   "offsetMin": 25,
+   "offsetMin": 21,
    "trk": {
     "m": [
      [
@@ -215,7 +215,7 @@
    "name": "Jackson",
    "x": 166.7,
    "y": 1147.2,
-   "offsetMin": 27,
+   "offsetMin": 22,
    "inset": true,
    "mx": 629.5,
    "my": 774.8,
@@ -236,7 +236,7 @@
    "name": "Monroe",
    "x": 177.6,
    "y": 1108.2,
-   "offsetMin": 28,
+   "offsetMin": 23,
    "inset": true,
    "mx": 629.5,
    "my": 766.8,
@@ -267,7 +267,7 @@
    "name": "Lake",
    "x": 177.6,
    "y": 1042.1,
-   "offsetMin": 29,
+   "offsetMin": 24,
    "inset": true,
    "mx": 629.6,
    "my": 750.8,
@@ -298,7 +298,7 @@
    "name": "Grand",
    "x": 629.4,
    "y": 700.9,
-   "offsetMin": 31,
+   "offsetMin": 26,
    "trk": {
     "m": [
      [
@@ -316,7 +316,7 @@
    "name": "Chicago",
    "x": 629.4,
    "y": 671.6,
-   "offsetMin": 32,
+   "offsetMin": 27,
    "trk": {
     "m": [
      [
@@ -334,7 +334,7 @@
    "name": "Clark/Division",
    "x": 622.7,
    "y": 651.6,
-   "offsetMin": 35,
+   "offsetMin": 29,
    "trk": {
     "m": [
      [
@@ -356,7 +356,7 @@
    "name": "North/Clybourn",
    "x": 588.0,
    "y": 631.6,
-   "offsetMin": 38,
+   "offsetMin": 32,
    "trk": {
     "m": [
      [
@@ -382,7 +382,7 @@
    "name": "Fullerton",
    "x": 572.4,
    "y": 564.9,
-   "offsetMin": 41,
+   "offsetMin": 35,
    "trk": {
     "m": [
      [
@@ -404,7 +404,7 @@
    "name": "Belmont",
    "x": 572.4,
    "y": 502.8,
-   "offsetMin": 44,
+   "offsetMin": 38,
    "trk": {
     "m": [
      [
@@ -422,7 +422,7 @@
    "name": "Addison",
    "x": 578.0,
    "y": 473.1,
-   "offsetMin": 46,
+   "offsetMin": 39,
    "trk": {
     "m": [
      [
@@ -440,7 +440,7 @@
    "name": "Sheridan",
    "x": 578.0,
    "y": 445.1,
-   "offsetMin": 49,
+   "offsetMin": 41,
    "trk": {
     "m": [
      [
@@ -462,7 +462,7 @@
    "name": "Wilson",
    "x": 552.0,
    "y": 419.1,
-   "offsetMin": 51,
+   "offsetMin": 44,
    "trk": {
     "m": [
      [
@@ -484,7 +484,7 @@
    "name": "Lawrence",
    "x": 552.0,
    "y": 399.1,
-   "offsetMin": 52,
+   "offsetMin": 45,
    "trk": {
     "m": [
      [
@@ -502,7 +502,7 @@
    "name": "Argyle",
    "x": 552.0,
    "y": 379.1,
-   "offsetMin": 54,
+   "offsetMin": 46,
    "trk": {
     "m": [
      [
@@ -520,7 +520,7 @@
    "name": "Berwyn",
    "x": 552.0,
    "y": 359.1,
-   "offsetMin": 55,
+   "offsetMin": 47,
    "trk": {
     "m": [
      [
@@ -538,7 +538,7 @@
    "name": "Bryn Mawr",
    "x": 552.0,
    "y": 339.1,
-   "offsetMin": 56,
+   "offsetMin": 49,
    "trk": {
     "m": [
      [
@@ -560,7 +560,7 @@
    "name": "Thorndale",
    "x": 528.0,
    "y": 313.1,
-   "offsetMin": 58,
+   "offsetMin": 50,
    "trk": {
     "m": [
      [
@@ -582,7 +582,7 @@
    "name": "Granville",
    "x": 528.0,
    "y": 293.1,
-   "offsetMin": 59,
+   "offsetMin": 51,
    "trk": {
     "m": [
      [
@@ -600,7 +600,7 @@
    "name": "Loyola",
    "x": 528.0,
    "y": 273.1,
-   "offsetMin": 61,
+   "offsetMin": 53,
    "trk": {
     "m": [
      [
@@ -618,7 +618,7 @@
    "name": "Morse",
    "x": 528.0,
    "y": 253.1,
-   "offsetMin": 64,
+   "offsetMin": 54,
    "trk": {
     "m": [
      [
@@ -636,7 +636,7 @@
    "name": "Jarvis",
    "x": 528.0,
    "y": 233.1,
-   "offsetMin": 66,
+   "offsetMin": 56,
    "trk": {
     "m": [
      [
@@ -654,7 +654,7 @@
    "name": "Howard",
    "x": 528.0,
    "y": 211.6,
-   "offsetMin": 67,
+   "offsetMin": 57,
    "trk": {
     "m": [
      [
@@ -669,5 +669,5 @@
    }
   }
  ],
- "note_offsets": "Morse and Jarvis order fixed (Loyola, Morse, Jarvis, Howard)."
+ "note_offsets": "Measured Dec 8 2026 from CTA live train positions, Dec 4-6 2026 (trains starting 1-8 PM, about 160-175 trips per stop, median time between stations), using the quicker direction for each gap and rounded down so no stop shows later than the real train. Howard-Jarvis-Morse from the CTA schedule (not visible in the data). Trips toward Howard run up to about 7 min early at the north end. Morse and Jarvis order fixed (Loyola, Morse, Jarvis, Howard)."
 }
