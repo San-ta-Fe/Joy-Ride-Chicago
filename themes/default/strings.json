@@ -38,6 +38,27 @@
   ],
   "close": "Got it",
   "footer": "Not made or endorsed by the CTA.",
+  "credits": [
+    {
+      "h": "Thanks to",
+      "p": [
+        "Bubble Puff, Blossom Puff and our lovely neighbors, our first riders."
+      ]
+    },
+    {
+      "h": "Data",
+      "p": [
+        "Live times: Powered by CTA data.",
+        [
+          "Late-train patterns: ",
+          "gtfsrt-archive by MisterClean",
+          "https://github.com/MisterClean/gtfsrt-archive"
+        ],
+        "Map based on the CTA 'L' system map."
+      ]
+    }
+  ],
+  "dataCredit": "Live times: Powered by CTA data.",
   "mapCredit": "Map adapted from the CTA 'L' map on Wikimedia Commons (CC BY-SA). See CREDITS.md.",
   "turned": "MAP TURNED · NORTH",
   "lastSeen": "Last seen",

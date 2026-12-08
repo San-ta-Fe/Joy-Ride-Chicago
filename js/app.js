@@ -136,6 +136,12 @@
     return runs.map(r => (r.date !== d ? (d = r.date, `<h2 class="day"><span>${esc(dayLabel(r.date))}</span></h2>`) : '') + ticket(r, past)).join('');
   }
 
+  // page 1 credits: strings `credits: [{h, p: [text | [before, linkText, https url]]}]`
+  function credits(cs) {
+    return Array.isArray(cs) && cs.length ? `<div class="credits">${cs.map(c => `<section><h2>${esc(c.h)}</h2>${(c.p || []).map(x => `<p>${Array.isArray(x)
+    ? esc(x[0]) + (/^https:\/\//.test(x[2] || '') ? `<a href="${esc(x[2])}" target="_blank" rel="noopener">${esc(x[1])} ↗</a>` : esc(x[1] || '')) + esc(x[3] || '')
+    : esc(x)}</p>`).join('')}</section>`).join('')}</div>` : '';
+  }
   function page1() {
     S.page = 1; Live.stop(); document.title = S.str.pageTitle || S.str.appName; document.documentElement.dataset.page = '1'; S.navigated = true; Track.view('list');
     const today = ymd(S.now), key = r => r.date + ' ' + r.depart.padStart(5, '0');
@@ -146,7 +152,7 @@
         <button class="qbtn" id="q" aria-label="${esc(S.str.helpTitle)}">?</button></header>
       <section class="list" aria-label="Trips">${days(up, false) || `<p class="note">${esc(S.str.empty)}</p>`}</section>
       ${past.length ? `<details class="earlier"><summary>${esc(S.str.earlier)} (${past.length})</summary><div class="list">${days(past, true)}</div></details>` : ''}
-      <footer class="foot"><p>${esc(S.str.footer)}</p></footer></div>`;
+      <footer class="foot">${credits(S.str.credits)}<p>${esc(S.str.footer)}</p></footer></div>`;
     $('#q').onclick = openHelp;
     clearInterval(S.p1poll); S.lv = S.lv || {};
     p1Ran(up.filter(r => r.date === today && Live.ended(r)));
@@ -389,7 +395,7 @@
       <div class="side"><div class="trip hdr">${tripHead}</div><div class="meta">${meta}</div></div>
       <div class="tiles">${up < 0 ? linked(run, 'next') + maps : maps + linked(run, 'next')}
       <details class="stops"><summary>${esc(s.asList)}</summary><ol>${listItems}</ol></details>
-      <footer class="foot"><p>${esc(s.mapCredit)}</p><p>${esc(s.footer)}</p></footer></div></div>`;
+      <footer class="foot"><p>${esc(s.mapCredit)}</p>${s.dataCredit ? `<p>${esc(s.dataCredit)}</p>` : ''}<p>${esc(s.footer)}</p></footer></div></div>`;
     bind(); scrollTo(0, 0); Track.view('trip'); Track.trip(run, via);
     $('.stops').addEventListener('toggle', e => { if (e.target.open) Track.send({ e: 'list_open' }); });
     document.title = `${tf.t} ${tf.ap} ${L.label.charAt(0) + L.label.slice(1).toLowerCase()} ${(run.parked ? s.parkedAt : s.to).toLowerCase()} ${tdest} · ${s.shortName || s.appName}`;

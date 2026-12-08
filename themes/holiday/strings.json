@@ -2,6 +2,26 @@
   "earlier": "ALREADY UNWRAPPED",
   "past": "OPENED",
   "footer": "Fan-made with love. Not affiliated with the CTA, or the North Pole.",
+  "credits": [
+    {
+      "h": "On the nice list",
+      "p": [
+        "Bubble Puff, Blossom Puff and our lovely neighbors, for riding first."
+      ]
+    },
+    {
+      "h": "Elves behind the data",
+      "p": [
+        "Live times: Powered by CTA data.",
+        [
+          "Late-train patterns: ",
+          "gtfsrt-archive by MisterClean",
+          "https://github.com/MisterClean/gtfsrt-archive"
+        ],
+        "Map based on the CTA 'L' system map."
+      ]
+    }
+  ],
   "santa": "Photo with Santa",
   "santaShort": "Santa",
   "noStopAt": "Skipped:",
@@ -48,6 +68,6 @@
     "Map based on the CTA 'L' system map.",
     "We count visits and taps to improve the site: nothing personal, no cookies."
   ],
-  "pageTitle": "Holiday Trains: when is mine?",
+  "pageTitle": "Holiday Trains: when to hop on?",
   "shortName": "Holiday Trains"
 }

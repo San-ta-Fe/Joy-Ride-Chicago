@@ -53,6 +53,11 @@ a.ticket:active { transform: scale(.98); }
 
 .foot { margin-top: 28px; text-align: center; font-size: 14px; color: var(--muted); }
 .foot p { margin: 4px 0; }
+.foot .credits { margin: 0 0 18px; padding-top: 18px; border-top: 2px dashed var(--perf); }
+.foot .credits section + section { margin-top: 14px; }
+.foot .credits h2 { margin: 0 0 4px; font: 700 13px/1.2 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.foot .credits p { color: var(--ink); }
+.foot .credits a { color: inherit; text-underline-offset: 2px; }
 
 /* photo with Santa (holiday): a ribbon along the bottom of the whole ticket */
 .ticket.has-santa { padding-bottom: 26px; }
