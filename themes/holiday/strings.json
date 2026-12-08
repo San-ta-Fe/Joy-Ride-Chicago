@@ -12,7 +12,8 @@
   "leavesAt": "Leaves at {t}, by the timetable.",
   "from": "from",
   "readsUp": "Start at the bottom and read upward.",
-  "appName": "Holiday Trains: Coming to you",
+  "appName": "Holiday Trains: Open a ticket to see timetable or live tracking",
+  "tagline": "",
   "helpTitle": "How to catch it",
   "close": "Let's ride",
   "help": [
