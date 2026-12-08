@@ -1,0 +1,88 @@
+<!doctype html>
+<!-- Source art for the link preview card (og/holiday.png). Rendered by tools/share_art.py; edit the words in "cards" below and rerun it. -->
+<html lang="en"><head><meta charset="utf-8"><title>share art</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@700&family=IBM+Plex+Sans+Condensed:wght@700&display=swap">
+<style>html,body{margin:0;background:#1B1712}#art{width:1200px;height:630px}#art svg{display:block;width:1200px;height:630px}</style>
+</head><body><div id="art"></div>
+<script>
+{
+  const cards = {
+    site: { eye: 'CHICAGO · 2026', t1: 'Holiday Trains', t2: 'Coming to town' },
+    trip: { eye: 'WED DEC 9 · 3:06 PM', t1: 'Pink Line', t2: 'To The Loop from 54th/Cermak' }
+  };
+  const esc = v => String(v).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
+  // CTA line colours from data/lines.json, in line order: Red, Blue, Brown, Green, Orange, Purple, Pink, Yellow
+  const cols = ['#C60C30', '#00A1DE', '#62361B', '#009B3A', '#F9461C', '#522398', '#E27EA6', '#F9E300'];
+  const X0 = 170, X1 = 1030, Y0 = 140, Y1 = 490, P = 845, CR = 22, NR = 16;
+  const ticket = `M${X0 + CR} ${Y0}H${P - NR}A${NR} ${NR} 0 0 0 ${P + NR} ${Y0}H${X1 - CR}A${CR} ${CR} 0 0 0 ${X1} ${Y0 + CR}V${Y1 - CR}A${CR} ${CR} 0 0 0 ${X1 - CR} ${Y1}H${P + NR}A${NR} ${NR} 0 0 0 ${P - NR} ${Y1}H${X0 + CR}A${CR} ${CR} 0 0 0 ${X0} ${Y1 - CR}V${Y0 + CR}A${CR} ${CR} 0 0 0 ${X0 + CR} ${Y0}Z`;
+  const star = (cx, cy, R, r) => 'M' + Array.from({ length: 12 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 6, d = i % 2 ? r : R; return `${(cx + d * Math.cos(a)).toFixed(1)} ${(cy + d * Math.sin(a)).toFixed(1)}`; }).join('L') + 'Z';
+  const RR = 40, bx0 = X0 - 6, bx1 = X1 + 6, by0 = Y0 - 6, by1 = Y1 + 6;
+  const W = bx1 - bx0 - 2 * RR, Hh = by1 - by0 - 2 * RR, arc = Math.PI * RR / 2, per = 2 * W + 2 * Hh + 4 * arc;
+  const at = s => {
+    s = ((s % per) + per) % per;
+    const segs = [
+      [W, t => [bx0 + RR + t * W, by0, 0, -1]],
+      [arc, t => { const a = -Math.PI / 2 + t * Math.PI / 2; return [bx1 - RR + RR * Math.cos(a), by0 + RR + RR * Math.sin(a), Math.cos(a), Math.sin(a)]; }],
+      [Hh, t => [bx1, by0 + RR + t * Hh, 1, 0]],
+      [arc, t => { const a = t * Math.PI / 2; return [bx1 - RR + RR * Math.cos(a), by1 - RR + RR * Math.sin(a), Math.cos(a), Math.sin(a)]; }],
+      [W, t => [bx1 - RR - t * W, by1, 0, 1]],
+      [arc, t => { const a = Math.PI / 2 + t * Math.PI / 2; return [bx0 + RR + RR * Math.cos(a), by1 - RR + RR * Math.sin(a), Math.cos(a), Math.sin(a)]; }],
+      [Hh, t => [bx0, by1 - RR - t * Hh, -1, 0]],
+      [arc, t => { const a = Math.PI + t * Math.PI / 2; return [bx0 + RR + RR * Math.cos(a), by0 + RR + RR * Math.sin(a), Math.cos(a), Math.sin(a)]; }]
+    ];
+    for (const [len, f] of segs) { if (s <= len) return f(s / len); s -= len; }
+    return segs[0][1](0);
+  };
+  const N = 24, step = per / N;
+  // hand-strung: the wire wanders, bulbs sit a little off the beat and tilt their own way
+  const off = s => 12 * Math.sin(2 * Math.PI * s / step) + 6 * Math.sin(2 * Math.PI * s / (step * 3.7) + 1.3) + 3;
+  const draw = (k) => {
+    const c = cards[k];
+    let seed = 1225;
+    const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    let wire = '', halos = '', bulbs = '';
+    for (let i = 0; i <= 480; i++) {
+      const s = per * i / 480, [x, y, nx, ny] = at(s), o = off(s);
+      wire += (i ? 'L' : 'M') + (x + nx * o).toFixed(1) + ' ' + (y + ny * o).toFixed(1);
+    }
+    for (let i = 0; i < N; i++) {
+      const s = step * (i + .25) + (rnd() - .5) * 18, [x, y, nx, ny] = at(s), o = off(s), px = x + nx * o, py = y + ny * o;
+      const ang = Math.atan2(ny, nx) * 180 / Math.PI - 90 + (rnd() - .5) * 34, col = cols[i % cols.length], g = 'g' + i % cols.length;
+      halos += `<circle cx="${(px + nx * 22).toFixed(0)}" cy="${(py + ny * 22).toFixed(0)}" r="${(48 + rnd() * 16).toFixed(0)}" fill="url(#${g})"/>`;
+      bulbs += `<g transform="translate(${px.toFixed(1)} ${py.toFixed(1)}) rotate(${ang.toFixed(0)}) scale(2.2)"><rect x="-3" y="0" width="6" height="5" rx="1" fill="#F1EBDD"/><path d="M-5 5 C-7 11 -5 19 0 21 C5 19 7 11 5 5 Z" fill="${col}" stroke="#F1EBDD" stroke-width="1.4" stroke-linejoin="round"/><ellipse cx="-1.8" cy="10" rx="1.3" ry="2.6" fill="#fff" opacity=".75"/></g>`;
+    }
+    const grads = cols.map((col, i) => `<radialGradient id="g${i}"><stop offset="0" stop-color="${col}" stop-opacity=".55"/><stop offset=".5" stop-color="${col}" stop-opacity=".16"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient>`).join('');
+    const ink = '#5A3A12', red = '#C8102E';
+    const H = "IBM Plex Sans Condensed, Arial Narrow, sans-serif", M = "IBM Plex Mono, Menlo, monospace", B = "Atkinson Hyperlegible, Arial, sans-serif";
+    const t1 = (x, y, size, font, txt, fill, extra) => `<text x="${x}" y="${y}" font-size="${size}" font-family="${font}" font-weight="700" fill="${fill}" ${extra}>${esc(txt)}</text>`;
+    const tx = (x, y, size, font, txt, fill, extra = '') => t1(x, y, size, font, txt, fill, extra);
+    // sign-painter drop shade: one solid, darker copy offset down-right; no blur, no highlight
+    const sh = (x, y, size, font, txt, fill, extra = '') => { const d = Math.round(size / 22); return t1(x + d, y + d, size, font, txt, '#D9A041', extra) + t1(x, y, size, font, txt, fill, extra); };
+    const L = X0 + 52, S = P + 30;
+    const t2s = c.t2.length > 26 ? 40 : 46;
+    return `<svg viewBox="0 0 1200 630" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+<clipPath id="tk"><path d="${ticket}"/></clipPath>
+<filter id="glow" x="-30%" y="-40%" width="160%" height="180%"><feGaussianBlur stdDeviation="30"/></filter>
+${grads}</defs>
+<rect width="1200" height="630" fill="#1B1712"/>
+<g transform="rotate(-2 600 315)">
+<path d="${ticket}" fill="#F2B84B" opacity=".22" filter="url(#glow)"/>
+<path d="${ticket}" fill="#F3C96B"/>
+<g clip-path="url(#tk)"><rect x="${P}" y="${Y0 - 20}" width="${X1 - P + 20}" height="${Y1 - Y0 + 40}" fill="#E3AA48"/></g>
+<path d="M${P} ${Y0 + 24}V${Y1 - 24}" stroke="#F3C96B" stroke-width="4" stroke-dasharray="1 11" stroke-linecap="round"/>
+${tx(L, 222, 24, M, c.eye, ink, 'letter-spacing="3"')}
+${sh(L - 4, 344, 104, H, c.t1, ink, 'letter-spacing="-2"')}
+${sh(L, 422, c.t2.length > 18 ? t2s : 62, H, c.t2, ink)}
+<path d="${star(S + 46, 268, 52, 21)}" fill="#B5432A"/>
+${tx(S, 398, 17, M, 'ADMIT ONE', ink, 'letter-spacing="1"')}
+${tx(S, 438, 30, M, '1225', ink)}
+<g style="mix-blend-mode:screen">${halos}</g>
+<path d="${wire}" fill="none" stroke="#F1EBDD" stroke-opacity=".85" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${bulbs}
+</g>
+<text x="${X0}" y="612" font-size="22" font-family="${B}" fill="#E8DFC9">Fan-made with love. Not affiliated with the CTA, or the North Pole.</text>
+</svg>`;
+  };
+  window.drawCard = draw;
+}
+document.getElementById('art').innerHTML = window.drawCard(new URLSearchParams(location.search).get('card') || 'site');
+</script></body></html>

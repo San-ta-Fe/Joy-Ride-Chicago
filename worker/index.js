@@ -81,7 +81,9 @@ export default {
       }
       return new Response(statsPage(results, days, url.searchParams.get('key')), { headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex' } });
     }
-    return env.ASSETS.fetch(req);
+    const res = await env.ASSETS.fetch(req);
+    if (url.pathname === '/' || url.pathname === '/index.html') return shareLinks(res, url.origin);
+    return res;
   },
   async scheduled(event, env) {
     if (event.cron === DAILY) {           // keep counts about 13 months, the CTA log 60 days
@@ -283,4 +285,13 @@ async function logPage(url, env) {
     results.map(r => `<tr class="${ODD.test(r.note || '') ? 'odd' : ''}"><td>${esc(r.at.slice(11))}${r.repeats > 1 ? `<br><small>to ${esc(r.last_at.slice(11))}</small>` : ''}<br><small>${esc(r.src)}</small></td><td>${r.repeats}</td><td>${r.status} / ${r.ms}</td><td><code>${esc(r.note)}</code></td>
       <td><details><summary>${esc(String(r.body).slice(0, 60))}…</summary><pre>${esc(JSON.stringify(parse(r.body), null, 1))}</pre></details></td></tr>`).join('') + '</table>',
     { headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex' } });
+}
+
+// Link previews need full addresses: turn the home page's og:url / og:image paths into
+// https://<this host>/..., so they stay right on workers.dev and after the move to a domain.
+export async function shareLinks(res, origin) {
+  if (!(res.headers.get('content-type') || '').includes('text/html')) return res;
+  const html = (await res.text()).replace(/(<meta property="og:(?:url|image)" content=")\//g, `$1${origin}/`);
+  const headers = new Headers(res.headers); headers.delete('content-length');
+  return new Response(html, { status: res.status, headers });
 }
