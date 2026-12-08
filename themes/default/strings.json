@@ -85,6 +85,10 @@
   "leavesInS": "Leaves in {n} min",
   "leavesAtS": "Leaves at {t}",
   "goesLive": "Goes live once it's moving.",
+  "updated": "updated {t} ago",
+  "stubPaused": "PAUSED",
+  "paused": "Live times paused.",
+  "tapLive": "Tap anywhere to update.",
   "helpSmall": [
     "Not made or endorsed by the CTA.",
     "Map based on the CTA 'L' system map.",

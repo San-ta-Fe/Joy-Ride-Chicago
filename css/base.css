@@ -138,6 +138,7 @@ a.ticket:active { transform: scale(.98); }
 #tbar .flap { display: inline-block; margin-left: 6px; padding: 1px 5px; border-radius: 2px; background: var(--bg); color: var(--ink);
   font: 700 17px/1.2 var(--f-mono); font-style: normal; font-variant-numeric: tabular-nums; }
 #tbar .go { flex: none; align-self: center; padding: 0 16px 0 4px; font: 700 30px/1 var(--f-head); }
+#tbar .flap.old { opacity: .55; }   /* over a minute old: the words say so too */
 @media (min-width: 900px) { #tbar { left: 50%; right: auto; width: 560px; transform: translateX(-50%); border-radius: 6px 6px 0 0; } }
 .p2 .tiles { padding-bottom: 100px; }
 .ticket .tag.run { background: #009B3A; color: #fff; }

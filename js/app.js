@@ -531,7 +531,11 @@
     // pass: last stop CTA recorded the train passing (page opened mid-trip with no usable answer) {j, t}; endJ: trip over but its last stop
     // never confirmed -> index of the last stop it was seen at (null = reached the end); net: the phone has no connection; layover: CTA
     // says not in service but the train passed a station in the last 30 min
-    let pass = null, endJ = null, net = false, layover = false, prev = null;   // prev: the same train's previous trip is late {late, exp}
+    let pass = null, endJ = null, net = false, layover = false, prev = null;
+    // asking CTA: every 30 s while the train runs, slower before it leaves, after it's gone stale and once it has arrived; none once the trip
+    // is over. Nobody touching the page for 15 min (?idle=N s to test) = paused until the next tap, so a phone left open can't use up the relay.
+    let lastAct = 0, paused = false, gen = 0;
+    const IDLE = () => (+params.get('idle') || 900) * 1000, OLD = 60;   // OLD: live time older than this (s) is dimmed   // prev: the same train's previous trip is late {late, exp}
     // trip over without reaching our last stop: index of the last stop it was seen at, -1 = unknown, null = it got there
     const overJ = () => { const L = T.order.length - 1, j = endJ != null ? endJ : fix && fix.skip && !fix.sch ? fix.eta[fix.eta.length - 1].j : null; return j != null && j < L ? j : null; };
     const now = () => new Date(S.n0 + (Date.now() - S.t0) * S.speed);
@@ -752,7 +756,7 @@
       const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI, tile = $(`.tile[data-t="${t}"]`);
       if (!tr) { tr = document.createElement('div'); tr.id = 'train'; tr.innerHTML = '<svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M-4-6L5 0-4 6"/></svg>'; }
       const sw = kindWas && kindWas !== V.kind; kindWas = V.kind;
-      tr.className = (sw ? 'glide' : '') + (V.kind === 'live' || (V.kind === 'arrived' && everLive) ? '' : ' guess');   // solid = seen, hollow = guessed
+      tr.className = (sw ? 'glide' : '') + (!paused && V.kind === 'live' || (V.kind === 'arrived' && everLive) ? '' : ' guess');   // solid = seen, hollow = guessed
       if (tr.parentNode !== tile) { tr.classList.add('jump'); tile.appendChild(tr); tr.offsetWidth; }   // first placement / new map part: no slide
       tr.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
       tr.querySelector('svg').style.transform = `rotate(${ang.toFixed(0)}deg)`;
@@ -781,11 +785,12 @@
         const ad = Math.round(fix ? fix.delay : (est ?? lastDelay ?? 0)), arrLate = ad >= 5 ? s.aboutLate.replace('{n}', ad) : '';   // how late it got there
         txt = `${over && oj < 0 ? `<b>${esc(s.tripOver)}</b>` : `${esc(over ? s.lastSeenAt : s.arrivedAt)} <b>${esc(over ? stopName(O[oj]) : dest)}</b>`}${arrLate && !NL ? `<small>${esc(arrLate)}</small>` : ''}${NL ? `<small>${arrLate ? esc(arrLate) + ' · ' : ''}${esc(s.linkNext.replace('{line}', NL.label.charAt(0) + NL.label.slice(1).toLowerCase()).replace('{to}', legsOf(nx).slice(-1)[0].to).replace(' ›', ''))}</small>` : ''}`; }
       else { const nx = O[fix.k], f = fmt(Math.round(fix.eta[0].t));
-        const lead = fix.app ? s.arriving : s.next, extra = fix.dly ? s.delayed : late;
-        if (V.kind === 'live') { stub = s.stubLive; txt = `${esc(lead)} <b>${esc(stopName(nx))}</b><i class="flap">${f.t}</i><small>${esc(extra)}</small>`; }
+        const lead = fix.app ? s.arriving : s.next, extra = fix.dly ? s.delayed + (V.delay >= LATE ? ' · ' + late : '') : late;   // a late train always says how late
+        if (V.kind === 'live') { stub = s.stubLive; txt = `${esc(lead)} <b>${esc(stopName(nx))}</b><i class="flap${V.age > OLD ? ' old' : ''}">${f.t}</i><small>${esc(extra)} · ${esc(s.updated.replace('{t}', ago(V.age)))}</small>`; }
         else if (net) { stub = s.stubSeen; txt = `<b>${esc(s.noConn)}</b><small>${esc(s.lastSeen)} ${ago(V.age)} ${esc(s.ago)} · ${esc(extra)}</small>`; }   // the phone is offline, not CTA
         else { stub = s.stubSeen; txt = `${esc(s.lastSeen)} <b>${ago(V.age)} ${esc(s.ago)}</b><small>${esc(s.estimated)} · ${esc(extra)}</small>`; } }
-      bar.className = 'k-' + (V.kind === 'arrived' && overJ() != null ? 'over' : V.kind); bar.querySelector('.stub').textContent = stub; bar.querySelector('.tx').innerHTML = txt;
+      if (paused) { stub = s.stubPaused; txt = `<b>${esc(s.paused)}</b><small>${esc(s.tapLive)}</small>`; }   // no old time left on screen to mistake for live
+      bar.className = paused ? 'k-paused' : 'k-' + (V.kind === 'arrived' && overJ() != null ? 'over' : V.kind); bar.querySelector('.stub').textContent = stub; bar.querySelector('.tx').innerHTML = txt;
       const ann = stub + '. ' + bar.querySelector('.tx').textContent.replace(/\d+ (s|min) ago/, '').replace(/Leaves in \d+ min/, '');
       if (ann !== bar._ann) { bar._ann = ann; bar.querySelector('.sr').textContent = ann; }
     }
@@ -811,12 +816,30 @@
       else if (['fault', 'line', 'stop', 'early'].includes(d.why)) rej = d.why === 'early' ? 'stop' : d.why;     // bad answer: ignored, the last good one is kept
       if (pass) est = pass.delay; else if (wasPass && d.why !== 'est') est = null;
       paint(); }
+    function every() {   // ms until the next ask, 0 = stop
+      if (arrived || (S.done && S.done[R.id])) return 0;               // trip over: nothing more to learn
+      if (R.date !== ymd(now())) return 300000;
+      if (kindWas === 'arrived') return 120000;
+      if (kindWas === 'stale') return 60000;                            // CTA has gone quiet: ask less often
+      return minOf(now()) < T.times[T.order[0]] - 15 ? 120000 : POLL;   // well before leaving nothing changes yet
+    }
+    function schedule(g) { clearTimeout(poll); const ms = g === gen && every(); if (ms) poll = setTimeout(() => tick(g), ms / (S.speed > 1 ? Math.min(S.speed, 10) : 1)); }
+    async function tick(g) {
+      if (g !== gen || S.page !== 2) return;
+      if (Date.now() - lastAct > IDLE() && R.date === ymd(now()) && !document.hidden) { paused = true; paint(); return; }   // wait for a tap
+      try { await refresh(); } finally { schedule(g); }
+    }
+    function wake() { lastAct = Date.now(); if (!paused) return; paused = false; paint(); tick(gen); }
+    function onVis() { if (document.hidden) return; if (paused) wake(); else { lastAct = Date.now(); refresh(); } }
+    const ACTS = ['pointerdown', 'keydown', 'scroll', 'touchstart'];
     function start(run, t) { stop(); R = run; T = t; fix = null; lastDelay = 0; est = null; lastWhy = null; arrived = false; everLive = false; lastSeg = -1; kindWas = null; rej = 'none';
       pass = null; net = false; layover = false; prev = null; const dn = S.done && S.done[run.id]; endJ = dn && dn.e != null ? dn.e : null;
       clearTimeout(seenT); if (run.date === ymd(now())) seenT = setTimeout(() => { if (S.page === 2 && R === run) Track.send({ e: 'live_seen', mode: { plan: 'timetable', wait: 'timetable', live: 'live', stale: 'last_seen', arrived: 'live' }[kindWas] || 'timetable', reason: rej }); }, 30000);
-      S.tr = null; paint(); refresh().then(() => toTrain()); timer = setInterval(paint, 2000); poll = setInterval(refresh, POLL / (S.speed > 1 ? Math.min(S.speed, 10) : 1));
-      document.addEventListener('visibilitychange', refresh); addEventListener('online', refresh); addEventListener('offline', refresh); }
-    function stop() { clearInterval(timer); clearInterval(poll); document.removeEventListener('visibilitychange', refresh); removeEventListener('online', refresh); removeEventListener('offline', refresh); const b = $('#tbar'); b && b.remove(); }
+      lastAct = Date.now(); paused = false; const g = ++gen;
+      S.tr = null; paint(); refresh().then(() => toTrain()).finally(() => schedule(g)); timer = setInterval(paint, 2000);
+      ACTS.forEach(e => addEventListener(e, wake, { passive: true }));
+      document.addEventListener('visibilitychange', onVis); addEventListener('online', refresh); addEventListener('offline', refresh); }
+    function stop() { gen++; paused = false; clearInterval(timer); clearTimeout(poll); ACTS.forEach(e => removeEventListener(e, wake)); document.removeEventListener('visibilitychange', onVis); removeEventListener('online', refresh); removeEventListener('offline', refresh); const b = $('#tbar'); b && b.remove(); }
     return { start, stop, running, peek, ended };
   })();
 
