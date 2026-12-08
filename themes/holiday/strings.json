@@ -1,7 +1,7 @@
 {
   "earlier": "ALREADY UNWRAPPED",
   "past": "OPENED",
-  "footer": "Not made or endorsed by the CTA (or Santa).",
+  "footer": "Fan-made with love. Not affiliated with the CTA, or the North Pole.",
   "santa": "Photo with Santa",
   "santaShort": "Santa",
   "noStopAt": "Skipped:",
@@ -12,8 +12,8 @@
   "leavesAt": "Leaves at {t}, by the timetable.",
   "from": "from",
   "readsUp": "Start at the bottom and read upward.",
-  "appName": "Holiday Trains: Ride 'Em All",
-  "helpTitle": "How to ride 'em all",
+  "appName": "Holiday Trains: Coming to you",
+  "helpTitle": "How to catch it",
   "close": "Let's ride",
   "help": [
     [
@@ -42,9 +42,11 @@
     ]
   ],
   "helpSmall": [
-    "Not made or endorsed by the CTA (or Santa).",
+    "Fan-made with love. Not affiliated with the CTA, or the North Pole.",
     "Reindeer not included.",
     "Map based on the CTA 'L' system map.",
     "We count visits and taps to improve the site: nothing personal, no cookies."
-  ]
+  ],
+  "pageTitle": "Holiday Trains: when is mine?",
+  "shortName": "Holiday Trains"
 }

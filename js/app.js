@@ -67,7 +67,7 @@
       S.mode = m === 'auto' ? ((matchMedia('(prefers-color-scheme: dark)').matches || h >= 17 || h < 7) ? 'night' : 'day') : m;
       document.documentElement.classList.toggle('night', S.mode === 'night');
       S.stations = {};
-      document.title = S.str.appName;
+      document.title = S.str.pageTitle || S.str.appName;
       addEventListener('hashchange', route);
       let rt, lastW = innerWidth; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (S.page === 2 && innerWidth !== lastW) { lastW = innerWidth; route(); } }, 150); });
       const today = ymd(S.now);
@@ -137,7 +137,7 @@
   }
 
   function page1() {
-    S.page = 1; Live.stop(); document.title = S.str.appName; document.documentElement.dataset.page = '1'; S.navigated = true; Track.view('list');
+    S.page = 1; Live.stop(); document.title = S.str.pageTitle || S.str.appName; document.documentElement.dataset.page = '1'; S.navigated = true; Track.view('list');
     const today = ymd(S.now), key = r => r.date + ' ' + r.depart.padStart(5, '0');
     const up = S.runs.filter(r => r.date >= today).sort((a, b) => key(a) < key(b) ? -1 : 1);
     const past = S.runs.filter(r => r.date < today).sort((a, b) => key(a) < key(b) ? 1 : -1);
@@ -392,7 +392,7 @@
       <footer class="foot"><p>${esc(s.mapCredit)}</p><p>${esc(s.footer)}</p></footer></div></div>`;
     bind(); scrollTo(0, 0); Track.view('trip'); Track.trip(run, via);
     $('.stops').addEventListener('toggle', e => { if (e.target.open) Track.send({ e: 'list_open' }); });
-    document.title = `${tf.t} ${tf.ap} ${L.label.charAt(0) + L.label.slice(1).toLowerCase()} to ${tdest} · ${s.appName}`;
+    document.title = `${tf.t} ${tf.ap} ${L.label.charAt(0) + L.label.slice(1).toLowerCase()} to ${tdest} · ${s.shortName || s.appName}`;
     if (S.navigated) $('.p2 h1').focus({ preventScroll: true }); S.navigated = true;
     const hdr = $('.p2 .trip'), tb = $('.topbar');
     if (hdr && tb && 'IntersectionObserver' in window) new IntersectionObserver(([e]) => tb.classList.toggle('scrolled', !e.isIntersecting)).observe(hdr);
