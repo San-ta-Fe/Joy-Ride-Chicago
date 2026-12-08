@@ -27,22 +27,45 @@
 
   // ---------- usage counts (no cookies, no IDs, no IP; see claude/usage-analytics.md) ----------
   // Sends tiny fixed-value events to config.hitEndpoint ("" = off). Skipped when the browser asks not to be tracked.
+  // config.version tags every event (owner bumps it on each UX change). ?me=1 on this device = owner, never counted (?me=0 undoes it).
   const Track = (() => {
-    let on = false, errs = 0;
-    const send = o => { if (!on) return; const b = JSON.stringify(o);
+    let on = false, errs = 0, once = {};
+    const ME = 'sbs_me';
+    const send = o => { if (!on) return; const b = JSON.stringify({ ...o, v: String(S.cfg.version || '') });
       try { if (!navigator.sendBeacon || !navigator.sendBeacon(S.cfg.hitEndpoint, new Blob([b], { type: 'text/plain' }))) fetch(S.cfg.hitEndpoint, { method: 'POST', body: b, keepalive: true }); } catch (e) { /* never break the page */ } };
     function init() {
       // demo links with ?now= are not counted; &track=1 forces counting (tests)
-      on = !!S.cfg.hitEndpoint && (params.get('track') === '1' || (navigator.doNotTrack !== '1' && !navigator.globalPrivacyControl && !params.get('now')));
+      let me = false; const m = params.get('me');
+      try { if (m === '1') localStorage.setItem(ME, '1'); else if (m === '0') localStorage.removeItem(ME); me = localStorage.getItem(ME) === '1'; } catch (e) { me = m === '1'; }
+      if (m !== null) try { const u = new URL(location.href); u.searchParams.delete('me'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* ignore */ }
+      on = !me && !!S.cfg.hitEndpoint && (params.get('track') === '1' || (navigator.doNotTrack !== '1' && !navigator.globalPrivacyControl && !params.get('now')));
       const src = params.get('src');
       if (src) { send({ e: 'src', tag: src.toLowerCase().slice(0, 20) }); try { const u = new URL(location.href); u.searchParams.delete('src'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* ignore */ } }
       addEventListener('error', ev => { if (errs++ < 1 && ev.filename) send({ e: 'js_error', at: ev.filename.split('/').pop().split('?')[0] + ':' + ev.lineno }); });
+      // dead_tap: a tap on something that looks tappable but does nothing (one per kind per page view). Real controls are ignored.
+      document.addEventListener('click', e => { const t = e.target; if (!t.closest || t.closest('a,button,[role=button],summary,input,select,label,#tbar,#help')) return;
+        const tr = document.querySelector('#train svg'), r = tr && tr.getBoundingClientRect();   // the icon lets taps through to the map
+        const el = r && r.width && Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) <= 24 ? 'train'
+          : t.closest('.chip,.stops li,.dot,.nb') ? 'station' : t.closest('.dt,h2.day') ? 'date' : t.closest('.ticket') ? 'ticket_text'
+          : t.closest('.zoom,.lchip,.santa-t,.sknote,.change,.pst,.ran') ? 'other' : t.closest('.tile') ? 'map' : '';
+        if (el) one('dead_tap', { e: 'dead_tap', el }, el); });
+      // map_use: first pan or zoom the user starts on the trip map (drag, pinch, wheel). Scripted scrolling sends no touch/wheel/pointer events.
+      let p0 = null;
+      const onMap = t => S.page === 2 && t && t.closest && t.closest('.tiles .leg') && !t.closest('a,button,summary');
+      const use = () => S.cur && one('map_use', { e: 'map_use', line: S.cur.run.line });
+      addEventListener('wheel', e => { if (onMap(e.target)) use(); }, { passive: true });
+      addEventListener('touchstart', e => { p0 = onMap(e.target) ? [e.touches[0].clientX, e.touches[0].clientY] : null; if (p0 && e.touches.length > 1) use(); }, { passive: true });
+      addEventListener('touchmove', e => { if (p0 && (e.touches.length > 1 || Math.hypot(e.touches[0].clientX - p0[0], e.touches[0].clientY - p0[1]) > 10)) use(); }, { passive: true });
+      addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && onMap(e.target)) p0 = [e.clientX, e.clientY]; else if (e.pointerType === 'mouse') p0 = null; });
+      addEventListener('pointermove', e => { if (p0 && e.pointerType === 'mouse' && e.buttons && Math.hypot(e.clientX - p0[0], e.clientY - p0[1]) > 10) use(); });
+      addEventListener('gesturestart', e => { if (onMap(e.target)) use(); });   // Safari pinch
     }
+    const one = (kind, o, sub = '') => { if (once[kind + sub]) return; once[kind + sub] = 1; send(o); };
     const ref = () => { try { const h = new URL(document.referrer).hostname.replace(/^www\./, ''); return h && h !== location.hostname ? h.slice(0, 40) : ''; } catch (e) { return ''; } };
     const w = () => innerWidth < 600 ? 's' : innerWidth < 1000 ? 'm' : 'l';
     const when = d => { const t = ymd(S.now); if (d < t) return 'past'; if (d === t) return 'today';
       const n = (new Date(d + 'T12:00') - new Date(t + 'T12:00')) / 864e5; return n <= 7 ? '1-7d' : '8d+'; };
-    return { init, send, view: page => send({ e: 'view', page, ref: ref(), w: w() }),
+    return { init, send, view: page => { once = {}; send({ e: 'view', page, ref: ref(), w: w() }); },
       trip: (run, via) => send({ e: 'trip_open', line: run.line, when: when(run.date), via }) };
   })();
 
@@ -383,7 +406,7 @@
     const maps = (up < 0 ? blocks.reverse() : blocks).join('');
     const tf = fmt(hm(run.depart)), tdest = run.toLabel || legsOf(run).slice(-1)[0].to, lg = legsOf(run), L2 = lg.length > 1 ? S.lines[lg[lg.length - 1].line] : null;
     // compact head (no ticket): line label + date, then time and route, then one muted line with the notes, so the map shows without scrolling
-    const tripHead = `<div class="t1"><span class="lchip">${esc(L.label)}</span>${L2 ? `<span class="lchip" style="background:${L2.color};color:${L2.text}">${esc(L2.label)}</span>` : ''}<span>${esc(dayLabel(run.date))}</span>${past ? `<span class="pst">${esc(s.past)}</span>` : ''}</div>
+    const tripHead = `<div class="t1"><span class="lchip">${esc(L.label)}</span>${L2 ? `<span class="lchip" style="background:${L2.color};color:${L2.text}">${esc(L2.label)}</span>` : ''}<span class="dt">${esc(dayLabel(run.date))}</span>${past ? `<span class="pst">${esc(s.past)}</span>` : ''}</div>
       <h1 class="t2" tabindex="-1"><b>${tf.t}</b><small>${tf.ap}</small><span class="rt">${run.parked ? esc(s.parkedAt.charAt(0) + s.parkedAt.slice(1).toLowerCase() + ' ' + tdest) : `${esc(run.from || CT.info[CT.origin].name)} → ${esc(tdest)}`}</span></h1>`;
     const sas = santa(run, CT), meta = [run.date <= ymd(S.now) || run.parked ? '' : `<span id="lnote">${esc(canLive(run) ? s.liveOn.replace('{d}', dayLabel(run.date)) : s.notLive)}</span>`, skNote,
       sas.map(x => `<span class="santa-t sr">${HAT}${esc(x.text)}</span>`).join(''), run.info ? `<span class="info">${esc(run.info)}</span>` : '',

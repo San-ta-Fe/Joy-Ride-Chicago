@@ -1,7 +1,7 @@
 // Stop by Stop - Cloudflare Worker.
 // Serves the static site (assets) and counts anonymous usage events.
 //   POST /api/hit           one event {e, ...fixed fields}; only allow-listed values are kept
-//   GET  /admin/stats       totals per day (needs ?key=ADMIN_KEY); &format=csv to export, &days=N
+//   GET  /admin/stats       tap % by design version and by day, then totals (needs ?key=ADMIN_KEY); &format=csv to export, &days=N
 //   GET  /api/live?trip=ID  CTA "follow this train" for the trip's run number (runs.json "live"), at most one CTA call per run per 30 s;
 //                           keeps the last good answer 10 min so short CTA errors don't blank the train. Needs secret CTA_KEY.
 //   GET  /api/ran?trip=ID   when the trip's train really passed each station (from the CTA log), for "ran N min late"
@@ -29,10 +29,15 @@ export const EVENTS = {
   live_seen: { mode: pick(MODES), reason: pick(['none', 'fault', 'line', 'dest', 'stop']) },
   list_open: {},
   help_open: {},
+  dead_tap: { el: pick(['station', 'map', 'train', 'date', 'ticket_text', 'other']) },
+  map_use: { line: pick(LINES) },
   js_error: { at: v => (typeof v === 'string' && /^[\w.-]{1,30}:\d{1,6}$/.test(v) ? v : null) },
 };
 
-// Returns {event, key} to count, or null to drop. key = "field=value|..." in a fixed order.
+// design version (config.json "version"): digits and dots, up to 8 characters; anything else (or none) counts as "other"
+export const ver = v => (typeof v === 'string' && /^[0-9.]{1,8}$/.test(v) ? v : 'other');
+
+// Returns {event, key} to count, or null to drop. key = "field=value|..." in a fixed order, always ending in "|v=<version>".
 export function clean(body, srcTags = [], country = '') {
   if (!body || typeof body !== 'object' || !EVENTS[body.e]) return null;
   const spec = EVENTS[body.e], parts = [];
@@ -43,6 +48,7 @@ export function clean(body, srcTags = [], country = '') {
     parts.push(`${f}=${v}`);
   }
   if (body.e === 'view' && /^[A-Z]{2}$/.test(country)) parts.push(`c=${country}`);
+  parts.push(`v=${ver(body.v)}`);
   return { event: body.e, key: parts.join('|') };
 }
 
@@ -78,7 +84,7 @@ export default {
       const { results } = await env.DB.prepare('SELECT day, event, k, n FROM counts WHERE day >= ? ORDER BY event, k, day').bind(since).all();
       if (url.searchParams.get('format') === 'csv') {
         const q = v => `"${String(v).replace(/"/g, '""')}"`;
-        return new Response('day,event,fields,count\n' + results.map(r => [r.day, r.event, r.k, r.n].map(q).join(',')).join('\n'),
+        return new Response('day,v,event,fields,count\n' + results.map(r => { const { v, rest } = splitV(r.k); return [r.day, v, r.event, rest, r.n].map(q).join(','); }).join('\n'),
           { headers: { 'content-type': 'text/csv', 'content-disposition': `attachment; filename="stop-by-stop-counts-${day()}.csv"` } });
       }
       return new Response(statsPage(results, days, url.searchParams.get('key')), { headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex' } });
@@ -99,17 +105,45 @@ export default {
   },
 };
 
+// "line=brown|v=13" -> {v: "13", rest: "line=brown"}; rows counted before versions existed have no v ("-")
+export const splitV = k => { const p = String(k).split('|'), i = p.findIndex(x => x.startsWith('v='));
+  return i < 0 ? { v: '-', rest: k } : { v: p[i].slice(2), rest: p.filter((x, j) => j !== i).join('|') }; };
+
+// list views, trips opened from the list, tap %, trips opened, map_use, dead taps - per version and per day
+export function summary(rows) {
+  const blank = () => ({ views: 0, fromList: 0, trips: 0, map: 0, dead: 0, el: {} }), byV = {}, byD = {};
+  for (const r of rows) {
+    const { v, rest } = splitV(r.k), f = Object.fromEntries(rest.split('|').filter(Boolean).map(x => x.split('=')));
+    for (const t of [(byV[v] = byV[v] || blank()), (byD[r.day] = byD[r.day] || blank())]) {
+      if (r.event === 'view' && f.page === 'list') t.views += r.n;
+      if (r.event === 'trip_open') { t.trips += r.n; if (f.via === 'list') t.fromList += r.n; }
+      if (r.event === 'map_use') t.map += r.n;
+      if (r.event === 'dead_tap') { t.dead += r.n; t.el[f.el] = (t.el[f.el] || 0) + r.n; }
+    }
+  }
+  return { byV, byD };
+}
+
 function statsPage(rows, days, key) {
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const pct = (a, b) => (b ? Math.round(100 * a / b) + ' %' : '–');
+  const { byV, byD } = summary(rows);
+  const vSort = Object.keys(byV).sort((a, b) => (b === '-' || b === 'other') - (a === '-' || a === 'other') || b.localeCompare(a, 'en', { numeric: true }));
+  const head = cols => `<tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr>`;
+  const tapRow = (label, t) => `<tr><td>${esc(label)}</td><td>${t.views}</td><td>${t.fromList}</td><td>${pct(t.fromList, t.views)}</td></tr>`;
+  const ver = vSort.length ? `<h2>By version</h2><table>${head(['version', 'list views', 'opened from list', 'tap %'])}${vSort.map(v => tapRow(v, byV[v])).join('')}</table>
+<h2>Map and dead taps by version</h2><table>${head(['version', 'trips opened', 'map_use', 'map %', 'dead taps'])}${vSort.map(v => { const t = byV[v];
+    return `<tr><td>${esc(v)}</td><td>${t.trips}</td><td>${t.map}</td><td>${pct(t.map, t.trips)}</td><td>${t.dead}${t.dead ? '<br><small>' + Object.entries(t.el).sort((a, b) => b[1] - a[1]).map(([e, n]) => esc(e) + ' ' + n).join(', ') + '</small>' : ''}</td></tr>`; }).join('')}</table>
+<h2>By day</h2><table>${head(['day', 'list views', 'opened from list', 'tap %'])}${Object.keys(byD).sort().reverse().map(d => tapRow(d, byD[d])).join('')}</table>` : '';
   const by = {};
   for (const r of rows) { const t = (by[r.event] = by[r.event] || {}); t[r.k] = (t[r.k] || 0) + r.n; }
   const tables = Object.entries(by).map(([ev, t]) => `<h2>${esc(ev)} <small>${Object.values(t).reduce((a, b) => a + b, 0)}</small></h2><table>` +
     Object.entries(t).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<tr><td>${esc(k || '(all)')}</td><td>${n}</td></tr>`).join('') + '</table>').join('');
   return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Stop by Stop counts</title>
 <style>body{font:16px/1.4 system-ui,sans-serif;background:#F1EBDD;color:#1E1A14;max-width:760px;margin:0 auto;padding:20px}h2{margin:26px 0 6px;font-size:18px}small{color:#5A5143}
-table{border-collapse:collapse;width:100%}td{padding:5px 6px;border-bottom:1px dashed #BDB19A}td:last-child{text-align:right;font-family:monospace}a{color:#1E1A14}</style>
+table{border-collapse:collapse;width:100%}td,th{padding:5px 6px;border-bottom:1px dashed #BDB19A;vertical-align:top}th{text-align:left;font-size:13px;color:#5A5143}td:last-child{text-align:right;font-family:monospace}td small{font-family:system-ui,sans-serif}a{color:#1E1A14}</style>
 <h1>Counts, last ${days} days</h1><p>Totals per event and value. No personal data is stored. <a href="?key=${encodeURIComponent(key)}&days=${days}&format=csv">Download CSV (per day)</a> · <a href="?key=${encodeURIComponent(key)}&days=7">7 days</a> · <a href="?key=${encodeURIComponent(key)}&days=30">30 days</a> · <a href="?key=${encodeURIComponent(key)}&days=400">all</a></p>
-${tables || '<p>No counts yet.</p>'}`;
+${ver}${ver ? '<h2>All events</h2>' : ''}${tables || '<p>No counts yet.</p>'}`;
 }
 
 
