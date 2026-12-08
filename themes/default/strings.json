@@ -49,10 +49,9 @@
   "stubTimetable": "TIMETABLE",
   "stubLive": "LIVE",
   "stubSeen": "LAST SEEN",
-  "notLiveShort": "Not live.",
+  "notLiveShort": "Not tracked.",
   "notTracked": "Not tracked. Times shown are from the timetable.",
   "guess": "Train position is a guess from the timetable.",
-  "shouldArrived": "Should be there by now, by the timetable.",
   "next": "Next:",
   "near": "near",
   "onTime": "On time",
@@ -90,5 +89,14 @@
     "Not made or endorsed by the CTA.",
     "Map based on the CTA 'L' system map.",
     "We count visits and taps to improve the site: nothing personal, no cookies."
-  ]
+  ],
+  "passedAt": "Passed {stop} at {t}",
+  "noConn": "No connection.",
+  "noConnWait": "No connection right now.",
+  "betweenTrips": "The train is between trips.",
+  "stubOver": "DONE",
+  "lastSeenAt": "Last seen at",
+  "ranNote": "Times shown are from the timetable.",
+  "tripOver": "This trip is over.",
+  "prevLate": "This train is running about {n} min late."
 }

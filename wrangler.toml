@@ -1,6 +1,6 @@
 # Cloudflare Worker for Stop by Stop. Deploy with:  npx wrangler deploy
 # One-time setup steps are in README.md ("Deploy on Cloudflare").
-name = "stop-by-stop"            # becomes stop-by-stop.<your-account>.workers.dev - pick it before sharing links
+name = "joy-ride-chicago"            # becomes stop-by-stop.<your-account>.workers.dev - pick it before sharing links
 main = "worker/index.js"
 compatibility_date = "2026-11-01"
 
@@ -23,3 +23,8 @@ crons = ["* * * * *", "17 9 * * *"]   # every minute: poll CTA for trips in thei
 [vars]
 # ?src= tags you print on QR codes / use in shared links. Anything else is counted as "other".
 SRC_TAGS = "qr-poster,qr-flyer,facebook,instagram,newsletter,friend"
+
+routes = [
+  { pattern = "yourdomain.com", custom_domain = true },
+  { pattern = "www.yourdomain.com", custom_domain = true }
+]
