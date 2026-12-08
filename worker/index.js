@@ -8,6 +8,8 @@
 //   GET  /admin/log         raw CTA answers by day and run (needs ?key=); &day=&run= one run; &format=json to export or replay
 //   cron every minute       polls CTA for runs whose trips are in their window (logs, passed times) even if nobody is watching
 //                           and logs CTA train locations (ttpositions) for those runs as run "<rn>:pos" (test logging, not used by the app)
+//                           plus every train on each line with a holiday trip in its window, as run "<line>:line" (finds the
+//                           holiday train even under another run number, e.g. Yellow's several 2-car trains on Dec 22)
 //   cron daily              deletes counts older than 400 days, CTA log older than 60 days
 // Privacy: no cookies, no IDs, no IP addresses, no timestamps finer than the day. See claude/usage-analytics.md.
 
@@ -139,7 +141,7 @@ export function flags(status, j) {
   }
   return f.join(' ');
 }
-const ODD = /http:|notjson|unsorted|lines:|fault/;
+const ODD = /http:|notjson|unsorted|lines:|fault|notours/;           // notours: a line's trains logged, our run not among them
 
 async function logAnswer(env, rn, trips, src, status, ms, raw, note) {
   const at = chiLocal(), d = at.slice(0, 10), h = await sha(status + raw.replace(/"tmst":"[^"]*"/, ''));
@@ -225,34 +227,50 @@ async function ran(url, env) {
   return J({ ok: true, day: d, run: run.live.run, passed: passings(results) }, d < today ? 86400 : 120);
 }
 
-// test logging only (the app does not use it yet): CTA "train locations" (ttpositions) once per timer tick, kept for our runs only.
-// Logged as run "<rn>:pos", src "positions", so the run's own log, its JSON export and replay stay ttfollow-only.
+// test logging only (the app does not use it yet): CTA "train locations" (ttpositions) once per timer tick.
+// Logged as run "<rn>:pos" (our run's trains only), src "positions", so the run's own log, its JSON export and replay stay ttfollow-only.
+// Also, for each line with a holiday trip in its window (tracked or not), every train on that line, trimmed, as run "<line>:line":
+// if CTA runs a holiday train under another run number, or several at once (Yellow, Dec 22), its stop times are still in the log,
+// and the line's regular trains show how late the whole line ran. Train data only, nothing about riders.
 const POS_RT = 'Red,Blue,Brn,G,Org,P,Pink,Y';
-export async function logPositions(env, due) {
+export const RT_OF = { red: 'red', blue: 'blue', brown: 'brn', green: 'g', orange: 'org', purple: 'p', pink: 'pink', yellow: 'y' };
+const TRAIN_KEYS = ['rn', 'destNm', 'trDr', 'nextStaNm', 'prdt', 'arrT', 'isApp', 'isDly', 'flags', 'lat', 'lon', 'heading'];
+const trim = t => Object.fromEntries(TRAIN_KEYS.filter(k => t[k] != null && t[k] !== '').map(k => [k, t[k]]));
+export async function logPositions(env, due, lines = {}) {
   const t0 = Date.now(); let status = 0, raw = '', j = null;
   try {
     const r = await fetch(`https://lapi.transitchicago.com/api/1.0/ttpositions.aspx?key=${encodeURIComponent(env.CTA_KEY)}&rt=${POS_RT}&outputType=JSON`);
     status = r.status; raw = await r.text(); try { j = JSON.parse(raw); } catch (e) { /* kept raw */ }
   } catch (e) { raw = String(e).slice(0, 200); }
   raw = raw.split(env.CTA_KEY).join('KEY');
-  const ms = Date.now() - t0, c = (j && j.ctatt) || {};
+  const ms = Date.now() - t0, c = (j && j.ctatt) || {}, routes = [].concat(c.route || []);
+  const bad = status !== 200 ? 'http:' + status : !j ? 'notjson' : c.errCd && c.errCd !== '0' ? 'err:' + c.errCd : '';
+  const save = (run, ids, route, note) => logAnswer(env, run, ids.join(','), 'positions', status, ms,
+    j ? JSON.stringify({ ctatt: { tmst: c.tmst, errCd: c.errCd, errNm: c.errNm, route } }) : raw.slice(0, 2000), bad || note);
   for (const [rn, ids] of Object.entries(due)) {
-    const route = [].concat(c.route || []).map(x => ({ '@name': x['@name'], train: [].concat(x.train || []).filter(t => t && String(t.rn) === rn) })).filter(x => x.train.length);
-    const n = route.reduce((k, x) => k + x.train.length, 0);
-    const note = status !== 200 ? 'http:' + status : !j ? 'notjson' : c.errCd && c.errCd !== '0' ? 'err:' + c.errCd : 'pos n=' + n;
-    await logAnswer(env, rn + ':pos', ids.join(','), 'positions', status, ms, j ? JSON.stringify({ ctatt: { tmst: c.tmst, errCd: c.errCd, errNm: c.errNm, route } }) : raw.slice(0, 2000), note);
+    const route = routes.map(x => ({ '@name': x['@name'], train: [].concat(x.train || []).filter(t => t && String(t.rn) === rn) })).filter(x => x.train.length);
+    await save(rn + ':pos', ids, route, 'pos n=' + route.reduce((k, x) => k + x.train.length, 0));
+  }
+  for (const [line, ids] of Object.entries(lines)) {
+    const route = routes.filter(x => String(x['@name']).toLowerCase() === RT_OF[line]).map(x => ({ '@name': x['@name'], train: [].concat(x.train || []).filter(Boolean).map(trim) }));
+    const runs = Object.keys(due).filter(rn => due[rn].some(id => ids.includes(id))), n = route.reduce((k, x) => k + x.train.length, 0);
+    const ours = route.some(x => x.train.some(t => runs.includes(String(t.rn))));
+    await save(line + ':line', ids, route, `line n=${n}` + (runs.length ? (ours ? ' ours' : ' notours') : ''));
   }
 }
 
 // timer: every minute, poll runs whose trips are within 30 min before departure to 150 min after
+// (ttfollow for tracked runs; train locations for those runs and for every line with a trip in that window, tracked or not)
 export async function pollDue(env, nowMs = Date.now()) {
   if (!env.CTA_KEY || !env.DB) return 0;
-  const runs = await loadRuns(env, 'https://site.local/'), at = chiLocal(nowMs), today = at.slice(0, 10), m = hm(at.slice(11, 16)), due = {};
+  const runs = await loadRuns(env, 'https://site.local/'), at = chiLocal(nowMs), today = at.slice(0, 10), m = hm(at.slice(11, 16)), due = {}, lines = {};
   const dep = r => r.depart ? hm(r.depart) : (r.after && runs.find(x => x.id === r.after) || {}).depart ? hm(runs.find(x => x.id === r.after).depart) : null;
   for (const r of runs) { const d = dep(r);
-    if (r.live && r.live.run && r.live.date === today && d != null && m >= d - 30 && m <= d + 150) (due[r.live.run] = due[r.live.run] || []).push(r.id); }
+    if (r.date !== today && !(r.live && r.live.date === today) || d == null || m < d - 30 || m > d + 150) continue;
+    if (RT_OF[r.line]) (lines[r.line] = lines[r.line] || []).push(r.id);
+    if (r.live && r.live.run && r.live.date === today) (due[r.live.run] = due[r.live.run] || []).push(r.id); }
   for (const [rn, ids] of Object.entries(due)) await fresh(env, rn, ids.join(','), 'cron');
-  if (Object.keys(due).length) await logPositions(env, due).catch(() => {});
+  if (Object.keys(due).length || Object.keys(lines).length) await logPositions(env, due, lines).catch(() => {});
   return Object.keys(due).length;
 }
 
@@ -265,7 +283,7 @@ async function logPage(url, env) {
 .odd{background:#F7D9C4}pre{white-space:pre-wrap;font-size:12px;max-height:340px;overflow:auto;background:#FBF7EC;padding:8px}a{color:#1E1A14}code{font-size:13px}</style><h1>${esc(t)}</h1>`;
   if (!d || !rn) {
     const { results } = await env.DB.prepare(`SELECT day, run, MAX(trips) trips, COUNT(*) rows_, SUM(repeats) calls, MIN(at) first, MAX(last_at) last,
-      SUM(CASE WHEN note LIKE '%http:%' OR note LIKE '%notjson%' OR note LIKE '%unsorted%' OR note LIKE '%lines:%' OR note LIKE '%fault%' THEN 1 ELSE 0 END) odd
+      SUM(CASE WHEN note LIKE '%http:%' OR note LIKE '%notjson%' OR note LIKE '%unsorted%' OR note LIKE '%lines:%' OR note LIKE '%fault%' OR note LIKE '%notours%' THEN 1 ELSE 0 END) odd
       FROM cta_log GROUP BY day, run ORDER BY day DESC, first DESC LIMIT 300`).all();
     return new Response(head('CTA log') + '<p>Raw CTA answers per run. Rows with odd answers are highlighted. Kept 60 days.</p><table><tr><th>Day</th><th>Run</th><th>Trips</th><th>From–to</th><th>Calls</th><th>Odd</th></tr>' +
       results.map(r => `<tr class="${r.odd ? 'odd' : ''}"><td>${esc(r.day)}</td><td><a href="?key=${K}&day=${esc(r.day)}&run=${encodeURIComponent(r.run)}">${esc(r.run)}</a></td><td>${esc(r.trips)}</td><td>${esc(r.first.slice(11, 16))}–${esc(r.last.slice(11, 16))}</td><td>${r.calls}</td><td>${r.odd}</td></tr>`).join('') + '</table>',
@@ -279,7 +297,7 @@ async function logPage(url, env) {
       { headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="cta-${d}-run${rn}.json"` } });
   const trip = ((results[0] || {}).trips || '').split(',')[0], json = `/admin/log?key=${K}&day=${d}&run=${encodeURIComponent(rn)}&format=json`;
   return new Response(head(`Run ${rn}, ${d}`) + `<p><a href="?key=${K}">‹ All runs</a> · <a href="${esc(json)}">Download JSON</a>` +
-    (trip && results.length && !rn.endsWith(':pos') ? ` · <a href="/?live=replay&log=${encodeURIComponent(json)}&now=${esc(results[0].at.slice(0, 16))}&speed=10#run-${encodeURIComponent(trip)}">Replay in the app (10×)</a>` : '') + `</p>` +
+    (trip && results.length && !rn.includes(':') ? ` · <a href="/?live=replay&log=${encodeURIComponent(json)}&now=${esc(results[0].at.slice(0, 16))}&speed=10#run-${encodeURIComponent(trip)}">Replay in the app (10×)</a>` : '') + `</p>` +
     (passed.length ? `<p>Passed: ${passed.map(p => `${esc(p.station)} ${esc(p.at.slice(11, 16))}`).join(' · ')}</p>` : '') +
     '<table><tr><th>Time</th><th>×</th><th>HTTP / ms</th><th>Flags</th><th>Answer</th></tr>' +
     results.map(r => `<tr class="${ODD.test(r.note || '') ? 'odd' : ''}"><td>${esc(r.at.slice(11))}${r.repeats > 1 ? `<br><small>to ${esc(r.last_at.slice(11))}</small>` : ''}<br><small>${esc(r.src)}</small></td><td>${r.repeats}</td><td>${r.status} / ${r.ms}</td><td><code>${esc(r.note)}</code></td>
