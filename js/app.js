@@ -657,7 +657,7 @@
     }
 
     // one train does its trips in order, so this trip is over once (a) CTA's passings show the train reached its last stop (ranDone),
-    // (b) this page saw it arrive, or (c) this same answer fits a later, unlinked trip on the same run that should have started.
+    // (b) this page saw it arrive, or (c) this same answer fits a later, unlinked trip on the same run that should have started and whose first stop the train has passed.
     // (Dec 5, 7:03 PM: the 5:50's train ran the 4:48's Loop -> Kimball route and looked "150 min late".)
     let inLater = false;
     function laterFits(s) {
@@ -669,7 +669,9 @@
         const l = !chain.has(x.id) && x.date === R.date && liveOf(x); if (!l || l.run !== lv.run || l.date !== lv.date) continue;
         let c; try { c = plan(x).CT; } catch (e) { continue; }
         if (c.times[c.origin] <= t0 || c.times[c.origin] > m) continue;
-        R = x; T = c; fix = null; est = null; const d = digest(s); if (d.fix && !d.fix.sch) { hit = true; break; }
+        // started = the train has passed that trip's first stop (k > 0): CTA lists a later trip's first stops while the train is still
+        // coming in on this one (Dec 8: Clark/Lake + Loop for the 3:08 while the 2:46 was still due at Clark/Lake)
+        R = x; T = c; fix = null; est = null; const d = digest(s); if (d.fix && !d.fix.sch && d.fix.k > 0) { hit = true; break; }
       } } finally { [R, T, fix, est] = keep; inLater = false; }
       return hit;
     }
