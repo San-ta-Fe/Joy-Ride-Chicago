@@ -146,7 +146,7 @@
     const from = pk ? '' : run.from || (run._ct ? run._ct.info[run._ct.origin].name : '');
     let nStops = 0; if (!pk) try { const P = plan(run); if (P) nStops = P.CT.order.length; } catch (e) { /* no station data */ }
     const inner = `<div class="body">${withDate ? `<div class="date">${esc(dayLabel(run.date))}</div>` : ''}
-      <div class="when"><b>${t.t}</b><small>${t.ap}</small>${go ? `<span class="tag run">${esc(S.str.onTheWay)}</span>` : ''}</div>${from ? `<div class="from">${esc(S.str.from)} ${esc(shortN(run.line, from))}</div>` : ''}
+      <div class="when">${go && lv && lv.start != null && lv.start - hm(run.depart) > 2 ? `<b class="was"><s>${t.t}</s></b><b class="lv${lv.est ? ' est' : ''}">${lv.est ? '~' : ''}${fmt(lv.start).t}</b>` : `<b>${t.t}</b>`}<small>${t.ap}</small>${go ? `<span class="tag run">${esc(S.str.onTheWay)}</span>` : ''}</div>${from ? `<div class="from">${esc(S.str.from)} ${esc(shortN(run.line, from))}</div>` : ''}
       ${go && lv && lv.delay >= 5 ? `<div class="late">${esc(S.str.aboutLate.replace('{n}', Math.round(lv.delay)))}</div>` : !go && ranN >= 5 ? `<div class="late">${esc(S.str.ranLate.replace('{n}', ranN))}</div>` : ''}<div class="dest"><small>${esc(pk ? S.str.parkedAt : S.str.to)}</small><span>${esc(run.toLabel || shortN(legs[legs.length - 1].line, dest))}</span></div></div>${santaTag(sa)}
       ${past ? `<span class="stamp" aria-hidden="true">${esc(S.str.past)}</span>` : ''}
       <div class="stub${L2 ? ' two' : ''}" style="--lc:${L.color};--lt:${L.text}"><div class="ln">${esc(L.label)}</div>${past ? '' : ARW}${nStops ? `<div class="ns">${nStops} ${esc(S.str.stops)}</div>` : ''}${L2 ? `<div class="ln2" style="background:${L2.color};color:${L2.text}">+ ${esc(L2.label)}</div>` : ''}</div>`;
@@ -196,8 +196,8 @@
       // a linked trip still waiting for its late train glows while the previous leg was seen running late; else timetable rule
       // (or, opened fresh, CTA's passings show the previous leg ran 5+ min late)
       if (v && v.wait) { const pv = (r.prevId && S.runs.find(x => x.id === r.prevId)) || (prevOf(r) || {}).run;   // linked, or the same train's trip before
-        const pl = pv && await prevLate(r);
-        v = pv && ((S.lvSeen && S.lvSeen[pv.id]) || (S.lv[pv.id] && S.lv[pv.id].on) || (await ranLate(pv)) >= 5 || pl) ? { on: true, delay: pl ? pl.exp || null : null } : null; if (S.page !== 1) return; }
+        let pl = pv && await prevLate(r); if (pl && !(pl.exp > 2)) pl = null;
+        v = pv && ((S.lvSeen && S.lvSeen[pv.id]) || (S.lv[pv.id] && S.lv[pv.id].on) || (await ranLate(pv)) >= 5 || pl) ? { on: true, delay: pl ? pl.exp || null : null, ...(pl && pl.exp > 2 ? { start: Math.round(hm(r.depart) + pl.exp), est: true } : {}) } : null; if (S.page !== 1) return; }
       if (JSON.stringify(v || null) === JSON.stringify(S.lv[r.id] || null)) continue;
       if (v) S.lv[r.id] = v; else delete S.lv[r.id];
       const a = $(`.list a[href="#run-${CSS.escape(encodeURIComponent(r.id))}"]`); if (a) a.outerHTML = ticket(r, false);
@@ -263,17 +263,20 @@
       let c; try { c = plan(x).CT; } catch (e) { continue; } const t = c.times[c.origin]; if (t < t0 && t > bt) { best = { run: x, end: c.times[c.dest] }; bt = t; } }
     return best;
   }
-  // how late the train is on the trip before this one: what this page saw (S.late), page 1's answer (S.lv), CTA's last passing, or ?prevlate=N (mock).
-  // {late: min late now, exp: min late we'd expect leaving on this trip, after the timetable's layover} or null
-  async function prevLate(run) {
+  // how late the train is on the trip before this one (same run, any line): CTA's answer read for that trip right now (live: {delay, running}),
+  // what this page saw (S.late), page 1's answer (S.lv), CTA's last passing, or ?prevlate=N (mock).
+  // {late: min late now, exp: min late we'd expect leaving on this trip, running: still on that trip} or null.
+  // The delay carries over as a minimum (Dec 8: 15 -> 24 min): a layover shorter than the delay soaks up none of it; a longer one all of it.
+  async function prevLate(run, live) {
     const pv = prevOf(run); if (!pv) return null;
     let t0; try { const c = plan(run).CT; t0 = c.times[c.origin]; } catch (e) { return null; }
     let d = params.get('prevlate') != null && params.get('live') === 'mock' ? +params.get('prevlate') : null;
+    if (d == null && live) d = live.delay;
     if (d == null && S.late && S.late[pv.run.id] != null) d = S.late[pv.run.id];
     if (d == null && S.lv && S.lv[pv.run.id] && S.lv[pv.run.id].delay != null) d = S.lv[pv.run.id].delay;
     if (d == null) { const q = await ranSeq(pv.run); if (q && q.all.length >= 2) d = q.all[q.all.length - 1][1]; }
-    if (d == null || d < 5 || pv.end + d - t0 < 5) return null;   // the layover soaked up the delay: nothing to warn about
-    return { late: Math.round(d), exp: Math.max(0, Math.round(Math.min(d, pv.end + d - t0))) };   // the layover can soak up some delay, never add to it
+    if (d == null) return null;
+    return { late: Math.max(0, Math.round(d)), exp: t0 - pv.end < d ? Math.max(0, Math.round(d)) : 0, running: !!(live && live.running) };
   }
   // CTA says "not in service" before this trip, and its passings show the run's earlier trip today reached its last stop: it's between trips
   async function ranLayover(run) {
@@ -555,12 +558,12 @@
   // the run number changing line at the end of a trip, and gaps of errors (last good answer is kept and aged, never dropped at once).
   const Live = (() => {
     const RT = { red: 'Red', blue: 'Blue', brown: 'Brn', green: 'G', orange: 'Org', purple: 'P', pink: 'Pink', yellow: 'Y' };
-    const STALE = 120, GIVEUP = 900, SHIFT = 10, WAITMAX = 25, WAITLONG = 180, LATE = 2, POLL = 30000;   // WAITLONG: keep waiting while CTA says not in service yet
+    const STALE = 120, GIVEUP = 900, WAITMAX = 25, WAITPREV = 15, PREVMAX = 90, WAITLONG = 180, LATE = 2, POLL = 30000;   // WAITLONG: keep waiting while CTA says not in service yet
     let rej = 'none', seenT, R, T, fix, lastDelay, est = null, lastWhy = null, arrived, everLive, timer, poll, lastSeg = -1, kindWas;
     // pass: last stop CTA recorded the train passing (page opened mid-trip with no usable answer) {j, t}; endJ: trip over but its last stop
     // never confirmed -> index of the last stop it was seen at (null = reached the end); net: the phone has no connection; layover: CTA
     // says not in service but the train passed a station in the last 30 min
-    let pass = null, endJ = null, net = false, layover = false, prev = null;
+    let pass = null, endJ = null, net = false, layover = false, prev = null, prevLv = null, seen = {};   // seen: stop index -> when CTA's passings show the train there (this trip)
     // asking CTA: every 30 s while the train runs, slower before it leaves, after it's gone stale and once it has arrived; none once the trip
     // is over. Nobody touching the page for 15 min (?idle=N s to test) = paused until the next tap, so a phone left open can't use up the relay.
     let lastAct = 0, paused = false, gen = 0;
@@ -596,12 +599,13 @@
       let d = digest(s);
       if ((S.done && S.done[run.id]) || await ranDone(run) || (!d.fix && await ranMostly(run, s) != null)) d = { why: 'later' };
       if (S.page !== 1) return null;
-      if (d.fix) return { on: true, delay: Math.round(d.fix.delay || 0) };
-      if (d.why === 'est') return { on: true, delay: Math.round(d.delay || 0) };
+      // start: when it left (or leaves) our first stop, by CTA (solid) or our estimate (est: hatched "~"), for the ticket's ~~3:08~~ 3:23
+      if (d.fix) return { on: true, delay: Math.round(d.fix.delay || 0), start: Math.round(timeline(d.fix)[0]) };
+      if (d.why === 'est') return { on: true, delay: Math.round(d.delay || 0), start: Math.round(t.times[t.origin] + (d.delay || 0)), est: true };
       if (d.why === 'early') return { on: true, delay: null };          // CTA's times: not at our first stop yet, coming late
       if (d.why === 'handoff' || d.why === 'later') return { on: false };
       const rc = !['notrun', 'early', 'line', 'none', 'stop', 'fault'].includes(d.why) ? null : await ranRecent(run); if (S.page !== 1) return null;
-      if (rc) return { on: true, delay: rc.delay };                     // no answer to use, but CTA saw it pass our stops in the past 90 min
+      if (rc) return { on: true, delay: rc.delay, start: Math.round(t.times[t.origin] + rc.delay), est: true };                     // no answer to use, but CTA saw it pass our stops in the past 90 min
       if (['notrun', 'early', 'line'].includes(d.why) && m >= t.times[t.origin] && m < t.times[t.origin] + WAITLONG) return { wait: true };   // no word on our stops yet                    // now running as the next linked trip: this one is done
       return null;
     }
@@ -670,6 +674,19 @@
       return hit;
     }
 
+    // the same answer read for the same train's previous trip (any line): {delay, running, at} while that trip is live (or estimated
+    // from the next trip's times), else null. Mock: ?prevlate=N = the previous trip runs N min late until it reaches its end.
+    function prevRead(s) {
+      const pv = prevOf(R); if (!pv) return null;
+      if (params.get('live') === 'mock' && params.get('prevlate') != null) { const n = +params.get('prevlate'); return { delay: n, running: minOf(now()) < pv.end + n, at: now().getTime() }; }
+      if (!s || !s.ok || +s.ageSec > GIVEUP) return null;
+      let c; try { c = plan(pv.run).CT; } catch (e) { return null; }
+      const keep = [R, T, fix, est]; let d;
+      try { R = pv.run; T = c; fix = null; est = null; d = digest(s); } finally { [R, T, fix, est] = keep; }
+      const dl = d.fix && !d.fix.sch ? d.fix.delay : d.why === 'est' ? d.delay : null;
+      return dl != null && dl <= PREVMAX ? { delay: dl, running: true, at: now().getTime() - (+s.ageSec || 0) * 1000 } : null;   // hours late = a misfit, not that trip
+    }
+
     // relay answer -> {fix} for this trip, or {why} it can't be used. Stops are sorted by time and matched to the trip in order;
     // anything past our last stop (CTA often lists the return trip) is dropped.
     function digest(s) {
@@ -736,6 +753,9 @@
     const place = (tl, m) => { const L = tl.length - 1; if (m <= tl[0]) return [0, 0]; if (m >= tl[L]) return [L - 1, 1];
       const j = tl.findIndex((x, n) => n < L && m >= x && m < tl[n + 1]); return j < 0 ? [L - 1, 1] : [j, (m - tl[j]) / Math.max(tl[j + 1] - tl[j], .1)]; };
 
+    // how long to wait for the train after its timetable start: with a previous trip on the same run, 15 min + its delay (carried over as a
+    // minimum); without one, 25 min, or 3 h while CTA says it's not in service / still elsewhere
+    const waitFor = () => prevOf(R) ? WAITPREV + (prev ? prev.exp : 0) : ['notrun', 'early', 'line'].includes(lastWhy) ? WAITLONG : WAITMAX;
     function view() {
       const m = minOf(now()), today = R.date === ymd(now()), O = T.order, L = O.length - 1, P0 = T.times[O[0]];
       if (!today) return { seg: null, today };
@@ -748,7 +768,7 @@
         if (kind === 'live') { seg = Math.max(fix.k - 1, 0); prog = fix.k === 0 ? 0 : Math.min(Math.max((m - tl[seg]) / Math.max(tl[fix.k] - tl[seg], .1), 0), .95); }
         else [seg, prog] = place(tl, m);                                    // no fresh data: follow CTA's last predicted times
         if (seg < lastSeg && lastSeg - seg < 2) { seg = lastSeg; prog = 0; }
-      } else if (hasLive() && !everLive && est == null && m >= P0 && m < P0 + (['notrun', 'early', 'line'].includes(lastWhy) ? WAITLONG : WAITMAX) + (fix && fix.sch ? Math.max(fix.delay, 0) : 0) + (prev ? prev.exp : 0)) {   // late earlier trip: wait that much longer
+      } else if (hasLive() && !everLive && est == null && m >= P0 && (m < P0 + waitFor() + (fix && fix.sch ? Math.max(fix.delay, 0) : 0) || (prev && prev.running))) {   // the previous trip still running: never give up
         kind = 'wait'; seg = 0; prog = 0;                                   // should have left; hold at the first stop until live data comes
       } else { kind = 'plan'; [seg, prog] = place(O.map(i => T.times[i] + (est ?? lastDelay ?? 0)), m); }
       lastSeg = seg;
@@ -766,15 +786,34 @@
       if (V.kind === 'arrived' && !(S.done && S.done[R.id])) (S.done = S.done || {})[R.id] = overJ() == null ? 1 : { e: overJ() };   // remembered while the page is open: it can't go live again
       const note = $('#lnote'); if (note) note.hidden = V.today;   // the banner explains on trip day
       if ((V.kind === 'live' || V.kind === 'stale') && fix) (S.late = S.late || {})[R.id] = fix.delay;   // the same train's next trip uses it
-      // the map shows the timetable, except: estimated from the next trip's predictions (2+ min late), CTA's live times once 10+ min late,
-      // or not left yet while the same train's previous trip runs 10+ min late. Upcoming stops then show "~" times, hatched.
-      let sh = null; const mNow = minOf(now());
-      if (V.kind === 'plan' && est != null && V.delay >= LATE) sh = i => T.times[i] + est;
-      else if ((V.kind === 'live' || V.kind === 'stale') && fix && !fix.sch && fix.delay >= SHIFT) { const tl = timeline(fix), jx = {}; O.forEach((i, j) => { jx[i] = j; }); sh = i => jx[i] != null && jx[i] >= fix.k ? tl[jx[i]] : null; }
-      else if ((V.kind === 'wait' || (V.kind === 'plan' && !everLive && !pass)) && prev && prev.exp >= SHIFT) sh = i => T.times[i] + prev.exp;
-      document.querySelectorAll('.chip[data-plan]').forEach(c => { const t = T.times[+c.dataset.i], el = c.querySelector('b'); if (t == null || !el) return;
-        const x = sh ? sh(+c.dataset.i) : null, v = x != null && x >= mNow ? Math.round(x) : null; if (c._v === v) return;
-        c._v = v; c.classList.toggle('est', v != null); el.firstChild.textContent = (v != null ? '~' : '') + fmt(v != null ? v : Math.round(t)).t; });
+      // one time per stop everywhere (map, stop list, banner): CTA's live time solid, the timetable struck through beside it (late 2+ min;
+      // less = on time, timetable only); passed stops: timetable struck through + PAST, the actual time only from CTA's passings for this trip;
+      // "~" hatched only for our own estimate with no live data (from the next trip's predictions, or the same train's previous trip running late)
+      const mNow = minOf(now()), L = O.length - 1, jx = {}; O.forEach((i, j) => { jx[i] = j; });
+      let lv = null, gs = null, gone = -1;
+      if ((V.kind === 'live' || V.kind === 'stale') && fix && !fix.sch) { lv = timeline(fix); gone = fix.k - 1; }
+      else if (V.kind === 'wait' && fix && fix.sch) lv = timeline(fix);   // CTA's own not-left-yet times
+      else if (V.kind === 'arrived') { const oj = overJ(); gone = oj == null ? L : oj; }
+      else if (V.kind === 'plan' && pass) gone = pass.j;
+      if (!lv && V.kind === 'plan' && est != null && V.delay > LATE) gs = est;
+      else if (!lv && (V.kind === 'wait' || (V.kind === 'plan' && !everLive && !pass)) && prev && prev.exp > LATE) gs = prev.exp;
+      const dim = V.kind === 'stale' || (V.kind === 'live' && V.age > OLD);
+      const cell = (j, t0, b0, full) => {   // [state, html] for stop j: b0 = its timetable html
+        const tt = x => { const f = fmt(Math.round(x)); return full ? f.t + ' ' + f.ap : f.t; };
+        if (j <= gone) return ['past', `<s>${b0}</s>${seen[j] != null ? `<i class="lv">${tt(seen[j])}</i>` : ''}<i class="ps">${esc(S.str.stopPast || 'PAST')}</i>`];
+        if (lv && Math.round(lv[j]) - Math.round(t0) > LATE) return ['live', `<s>${b0}</s><i class="lv">${tt(lv[j])}</i>`];
+        if (gs != null && !lv && t0 + gs >= mNow) return ['est', `<s>${b0}</s><i class="lv">~${tt(t0 + gs)}</i>`];
+        return ['plan', b0]; };
+      let moved = false;
+      document.querySelectorAll('.chip[data-plan]').forEach(c => { const i = +c.dataset.i, t = T.times[i], el = c.querySelector('b'); if (t == null || !el || jx[i] == null) return;
+        if (c._b0 == null) c._b0 = el.innerHTML;
+        const [st, h] = cell(jx[i], t, c._b0), key = st + h + dim; if (c._v === key) return;
+        c._v = key; c.dataset.st = st; c.classList.toggle('est', st === 'est'); c.classList.toggle('old', dim && st === 'live'); el.innerHTML = h; moved = true; });
+      document.querySelectorAll('.stops li[data-i]').forEach(li => { const i = +li.dataset.i, t = T.times[i], el = li.querySelector('b'); if (t == null || !el || jx[i] == null || li.classList.contains('sk')) return;
+        if (li._b0 == null) li._b0 = el.innerHTML;
+        const [st, h] = cell(jx[i], t, li._b0, true), key = st + h; if (li._v === key) return;
+        li._v = key; li.dataset.st = st; li.classList.toggle('est', st === 'est'); el.innerHTML = h; });
+      if (moved) fitChips();
       let tr = $('#train'), bar = $('#tbar');
       if (V.seg == null || !S.pos) { tr && tr.remove(); bar && bar.remove(); return; }
       const a = S.pos[O[V.seg]], b = S.pos[O[Math.min(V.seg + 1, O.length - 1)]];
@@ -783,9 +822,9 @@
       if (a.t === b.t) { x = a.x + (b.x - a.x) * V.prog; y = a.y + (b.y - a.y) * V.prog; }
       else if (V.prog < .5) { x = a.x; y = a.y; } else { t = b.t; x = b.x; y = b.y; }
       const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI, tile = $(`.tile[data-t="${t}"]`);
-      if (!tr) { tr = document.createElement('div'); tr.id = 'train'; tr.innerHTML = '<svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M-4-6L5 0-4 6"/></svg>'; }
+      if (!tr) { tr = document.createElement('div'); tr.id = 'train'; tr.innerHTML = TRAIN; }
       const sw = kindWas && kindWas !== V.kind; kindWas = V.kind;
-      tr.className = (sw ? 'glide' : '') + (!paused && V.kind === 'live' || (V.kind === 'arrived' && everLive) ? '' : ' guess');   // solid = seen, hollow = guessed
+      tr.className = (sw ? 'glide' : '') + (!paused && V.kind === 'live' || (V.kind === 'arrived' && everLive) ? '' : ' guess');   // seen: headlight on; guessed / stale: faded, headlight off
       if (tr.parentNode !== tile) { tr.classList.add('jump'); tile.appendChild(tr); tr.offsetWidth; }   // first placement / new map part: no slide
       tr.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
       tr.querySelector('svg').style.transform = `rotate(${ang.toFixed(0)}deg)`;
@@ -798,30 +837,45 @@
       const LC = S.lines[T.info[O[V.seg + 1] ?? O[V.seg]].line]; bar.style.setProperty('--lc', LC.color); bar.style.setProperty('--lt', LC.text);
       const stopName = i => T.info[i].short, O2 = T.order, dest = stopName(O2[O2.length - 1]);
       const late = V.delay >= LATE ? s.aboutLate.replace('{n}', V.delay) : s.onTime, hm2 = x => { const f = fmt(Math.round(x)); return f.t + ' ' + f.ap; };
+      // live ticket headline: label · station · time tile, then one small line (delay · data age, or why we wait). Station from CTA's
+      // soonest matched stop, never a direction (Pink turns around in the Loop). Tile: live time solid, ~~timetable~~ beside it when 2+ min late;
+      // our own estimate hatched "~"; Due when CTA says it's approaching; dimmed when old.
+      const tm = (sch, x, o = {}) => { const a = fmt(Math.round(sch)).t, late2 = x != null && Math.round(x) - Math.round(sch) > LATE;
+        const v = o.due ? esc(s.due) : late2 ? `<s>${a}<span class="sr"> ${esc(s.scheduled)}</span></s> ${o.est ? '~' : ''}${fmt(Math.round(x)).t}` : a;
+        return `<i class="flap${o.est && late2 ? ' est' : ''}${o.old ? ' old' : ''}">${v}</i>`; };
+      const head = (label, stop, t) => `<span class="hl"><span class="lb">${esc(label)}</span> <b>${esc(stop)}</b> ${t}</span>`;
+      const sm = parts => { const p = parts.filter(Boolean); return p.length ? `<small>${p.map(esc).join(' · ')}</small>` : ''; };
+      const prevTxt = () => prev && (prev.running || prev.exp > LATE) ? (prev.running ? s.prevRunning.replace('{n}', prev.late) : s.prevLate.replace('{n}', prev.late)) : '';
+      const t0 = T.times[O[0]], startEst = prev && prev.exp > LATE ? t0 + prev.exp : null;
       let stub, txt;
       if (V.kind === 'plan') { stub = s.stubTimetable;
-        const m = minOf(now()), t0 = T.times[O[0]], t1 = T.times[O[O.length - 1]];
+        const m = minOf(now()), t1 = T.times[O[O.length - 1]], left = t0 - m > 60 ? s.leavesAtS.replace('{t}', hm2(t0)) : s.leavesInS.replace('{n}', Math.ceil(t0 - m));
         txt = pass ? `<b>${esc(s.passedAt.replace('{stop}', stopName(O[pass.j])).replace('{t}', hm2(pass.t)))}</b><small>${esc(V.delay >= LATE ? late + ' · ' + s.estTimes : s.estTimes)}</small>${ctaSmall()}`   // CTA saw it pass our stops
-          : !everLive && hasLive() && m >= t0 + WAITLONG && s.notTracked ? `<b>${esc(s.notTracked)}</b>`   // waited 3 h with no word on its stops: say nothing about the train
+          : !everLive && hasLive() && (m >= t0 + WAITLONG || (est == null && m >= t0 && prevOf(R))) && s.notTracked ? `<b>${esc(s.notTracked)}</b>`   // waited 3 h (or 15 min + the previous trip's delay) with no word: say nothing about the train
           : everLive ? `<b>${esc(net ? s.noConn : s.liveLost)}</b>${V.delay >= LATE ? `<small>${esc(late)}</small>` : ''}${net ? '' : ctaSmall()}`
-          : m < t0 && hasLive() ? `<b>${esc(t0 - m > 60 ? s.leavesAtS.replace('{t}', hm2(t0)) : s.leavesInS.replace('{n}', Math.ceil(t0 - m)))}</b><small>${esc(prev ? s.prevLate.replace('{n}', prev.late) : s.goesLive)}</small>`
+          : m < t0 && hasLive() ? head(s.startsAt, stopName(O[0]), tm(t0, startEst, { est: true })) + sm([left, prevTxt() || s.goesLive])   // before departure
           : m >= t0 && m >= t1 + (est || 0) ? `<b>${esc(s.notTracked)}</b>`   // trip over by the timetable, nothing heard: same neutral line
-          : `<b>${esc(s.notLiveShort)}</b> ` + esc(m < t0 ? (t0 - m > 60 ? s.leavesAt.replace('{t}', hm2(t0)) : s.leavesIn.replace('{n}', Math.ceil(t0 - m))) : s.guess) + (est != null && V.delay >= LATE ? ` <small>${esc(late)} · ${esc(s.estTimes || '')}</small>` : ''); }
-      else if (V.kind === 'wait') { stub = s.stubTimetable;
-        txt = `<b>${esc(s.waitDepart.replace('{t}', hm2(T.times[O[0]])))}</b> ` + esc(fix && fix.sch ? s.expectedLeave.replace('{t}', hm2(fix.eta[0].t)) : net ? s.noConnWait : prev ? s.prevLate.replace('{n}', prev.late) : layover ? s.betweenTrips : s.waitData) + (net ? '' : ctaSmall()); }
+          : m < t0 ? head(s.startsAt, stopName(O[0]), tm(t0)) + sm([s.notLiveShort + ' ' + (t0 - m > 60 ? s.leavesAt.replace('{t}', hm2(t0)) : s.leavesIn.replace('{n}', Math.ceil(t0 - m)))])
+          : `<b>${esc(s.notLiveShort)}</b> ` + esc(s.guess) + (est != null && V.delay >= LATE ? ` <small>${esc(late)} · ${esc(s.estTimes || '')}</small>` : ''); }
+      else if (V.kind === 'wait') { stub = s.stubTimetable;   // should have left: start time from CTA's own estimate (solid) or the previous trip's delay (hatched)
+        const sch = fix && fix.sch, x = sch ? fix.eta[0].t - (T.times[O[fix.k]] - t0) : startEst;
+        txt = head(s.startsAt, stopName(O[0]), tm(t0, x, { est: !sch })) + `<small>${esc(s.waitDepart.replace('{t}', hm2(t0)) + ' ' + (sch ? s.expectedLeave.replace('{t}', hm2(fix.eta[0].t)) : net ? s.noConnWait : prevTxt() || (layover ? s.betweenTrips : s.waitData)))}</small>` + (net ? '' : ctaSmall()); }
       else if (V.kind === 'arrived') { const oj = overJ(), over = oj != null;   // over, but our last stop never confirmed: say where it was last seen
-        stub = over ? s.stubOver : s.stubArrived; const nx = R.next && S.runs.find(r => r.id === R.next), NL = nx && S.lines[nx.line];
+        stub = over ? s.stubOver : s.stubArrived; const nx = R.next && S.runs.find(r => r.id === R.next), NL = nx && S.lines[nx.line], L = O.length - 1;
         const ad = Math.round(fix ? fix.delay : (est ?? lastDelay ?? 0)), arrLate = ad >= 5 ? s.aboutLate.replace('{n}', ad) : '';   // how late it got there
-        txt = `${over && oj < 0 ? `<b>${esc(s.tripOver)}</b>` : `${esc(over ? s.lastSeenAt : s.arrivedAt)} <b>${esc(over ? stopName(O[oj]) : dest)}</b>`}${arrLate && !NL ? `<small>${esc(arrLate)}</small>` : ''}${NL ? `<small>${arrLate ? esc(arrLate) + ' · ' : ''}${esc(s.linkNext.replace('{line}', NL.label.charAt(0) + NL.label.slice(1).toLowerCase()).replace('{to}', legsOf(nx).slice(-1)[0].to).replace(' ›', ''))}</small>` : ''}`; }
-      else { const nx = O[fix.k], f = fmt(Math.round(fix.eta[0].t));
-        const lead = fix.app ? s.arriving : s.next, extra = fix.dly ? s.delayed + (V.delay >= LATE ? ' · ' + late : '') : late;   // a late train always says how late
-        if (V.kind === 'live') { stub = s.stubLive; txt = `${esc(lead)} <b>${esc(stopName(nx))}</b><i class="flap${V.age > OLD ? ' old' : ''}">${f.t}</i><small>${esc(extra)} · ${esc(s.updated.replace('{t}', ago(V.age)))}</small>`; }
-        else if (net) { stub = s.stubSeen; txt = `<b>${esc(s.noConn)}</b><small>${esc(s.lastSeen)} ${ago(V.age)} ${esc(s.ago)} · ${esc(extra)}</small>`; }   // the phone is offline, not CTA
-        else { stub = s.stubSeen; txt = `${esc(s.lastSeen)} <b>${ago(V.age)} ${esc(s.ago)}</b><small>${esc(s.estimated)} · ${esc(extra)}</small>`; } }
+        const cont = NL ? s.linkNext.replace('{line}', NL.label.charAt(0) + NL.label.slice(1).toLowerCase()).replace('{to}', legsOf(nx).slice(-1)[0].to).replace(' ›', '') : '';
+        const at = seen[L] != null ? seen[L] : fix && !fix.sch && everLive ? timeline(fix)[L] : null;   // when it got there: CTA's passing, else its last time
+        txt = over ? `${oj < 0 ? `<b>${esc(s.tripOver)}</b>` : `${esc(s.lastSeenAt)} <b>${esc(stopName(O[oj]))}</b>`}${sm([arrLate, cont])}`
+          : head(s.arrived, dest, at != null ? tm(T.times[O[L]], at) : '') + sm([arrLate, cont]); }
+      else { const nx = O[fix.k], L = O.length - 1, live = V.kind === 'live';
+        const extra = fix.dly ? s.delayed + (V.delay >= LATE ? ' · ' + late : '') : late;   // a late train always says how late
+        const tl = tm(T.times[nx], fix.eta[0].t, { due: fix.app && live, old: !live || V.age > OLD });
+        if (net && !live) { stub = s.stubSeen; txt = `<b>${esc(s.noConn)}</b><small>${esc(s.lastSeen)} ${ago(V.age)} ${esc(s.ago)} · ${esc(extra)}</small>`; }   // the phone is offline, not CTA
+        else { stub = live ? s.stubLive : s.stubSeen; txt = head(fix.k === L ? s.lastStop : s.nextStop, stopName(nx), tl) + sm([extra, s.updated.replace('{t}', ago(V.age))]); } }
       if (paused) { stub = s.stubPaused; txt = `<b>${esc(s.paused)}</b><small>${esc(s.tapLive)}</small>`; }   // no old time left on screen to mistake for live
       bar.className = paused ? 'k-paused' : 'k-' + (V.kind === 'arrived' && overJ() != null ? 'over' : V.kind); bar.querySelector('.stub').textContent = stub; bar.querySelector('.tx').innerHTML = txt;
-      const ann = stub + '. ' + bar.querySelector('.tx').textContent.replace(/\d+ (s|min) ago/, '').replace(/Leaves in \d+ min/, '');
-      if (ann !== bar._ann) { bar._ann = ann; bar.querySelector('.sr').textContent = ann; }
+      const tx = bar.querySelector('.tx'), ann = stub + '. ' + (tx.children.length ? [...tx.childNodes].map(e => e.textContent.trim()).filter(Boolean).join('. ') : tx.textContent).replace(/\d+ (s|min) ago/, '').replace(/Leaves in \d+ min/, '');
+      if (ann !== bar._ann) { bar._ann = ann; bar.querySelector('[role=status]').textContent = ann; }
     }
     async function refresh() { if (document.hidden) return; const run = R, snap = await fetchSnap(); let d = digest(snap);
       if (R !== run) return;
@@ -837,7 +891,10 @@
       // no usable answer yet, but CTA's passings show the train on our stops in the past 90 min: hollow icon there, "Passed <stop>"
       const wasPass = !!pass; pass = !d.fix && !fix && !everLive && !['est', 'later', 'handoff'].includes(d.why) ? await ranRecent(R) : null;
       layover = d.why === 'notrun' && !pass && await ranLayover(R);
-      prev = !everLive && !arrived && !d.fix && !fix ? await prevLate(R) : null;
+      const q = await ranSeq(R); seen = {}; if (q) q.all.forEach(([j, dl]) => { seen[j] = T.times[T.order[j]] + dl; });   // actual times at passed stops
+      if (!['net', 'cta'].includes(d.why)) prevLv = !everLive && !arrived && !d.fix && !fix ? prevRead(snap) : null;   // short errors keep the last reading
+      if (prevLv && prevLv.running && now().getTime() - prevLv.at > GIVEUP * 1000) prevLv = null;
+      prev = !everLive && !arrived && !d.fix && !fix ? await prevLate(R, prevLv) : null;
       if (R !== run) return;
       if (d.fix) { fix = d.fix; est = null; rej = 'none'; if (!d.fix.sch) everLive = true; }
       else if (d.why === 'est') { est = d.delay; rej = 'line'; }        // guessed from the next trip's times: hollow icon, shifted by the delay
@@ -861,8 +918,10 @@
     function wake() { lastAct = Date.now(); if (!paused) return; paused = false; paint(); tick(gen); }
     function onVis() { if (document.hidden) return; if (paused) wake(); else { lastAct = Date.now(); refresh(); } }
     const ACTS = ['pointerdown', 'keydown', 'scroll', 'touchstart'];
+    // live train marker: an ink car on a paper halo that cuts the line, headlight at the front (look and blink: css/base.css, --train-anim)
+    const TRAIN = '<svg viewBox="-20 -12 40 24" aria-hidden="true"><rect class="halo" x="-19" y="-10" width="38" height="20" rx="7"/><g class="car"><rect class="body" x="-15" y="-7" width="30" height="14" rx="4"/><circle class="hl" cx="10.5" cy="0" r="2.4"/></g></svg>';
     function start(run, t) { stop(); R = run; T = t; fix = null; lastDelay = 0; est = null; lastWhy = null; arrived = false; everLive = false; lastSeg = -1; kindWas = null; rej = 'none';
-      pass = null; net = false; layover = false; prev = null; const dn = S.done && S.done[run.id]; endJ = dn && dn.e != null ? dn.e : null;
+      pass = null; net = false; layover = false; prev = null; prevLv = null; seen = {}; const dn = S.done && S.done[run.id]; endJ = dn && dn.e != null ? dn.e : null;
       clearTimeout(seenT); if (run.date === ymd(now())) seenT = setTimeout(() => { if (S.page === 2 && R === run) Track.send({ e: 'live_seen', mode: { plan: 'timetable', wait: 'timetable', live: 'live', stale: 'last_seen', arrived: 'live' }[kindWas] || 'timetable', reason: rej }); }, 30000);
       lastAct = Date.now(); paused = false; const g = ++gen;
       S.tr = null; paint(); refresh().then(() => toTrain()).finally(() => schedule(g)); timer = setInterval(paint, 2000);
