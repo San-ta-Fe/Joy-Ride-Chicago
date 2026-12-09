@@ -8,6 +8,7 @@
   "earlier": "Earlier trips",
   "past": "PAST",
   "stopPast": "PAST",
+  "stopPassed": "passed",
   "today": "TODAY",
   "continues": "CONTINUES BELOW",
   "inset": "DOWNTOWN, ZOOMED IN",
@@ -78,6 +79,8 @@
   "lastStop": "Last stop",
   "startsAt": "Starts at",
   "due": "Due",
+  "atStop": "At",
+  "leavingSoon": "Leaving soon",
   "scheduled": "scheduled",
   "near": "near",
   "onTime": "On time",
@@ -127,5 +130,7 @@
   "ranNote": "Times shown are from the timetable.",
   "tripOver": "This trip is over.",
   "prevLate": "This train is running about {n} min late.",
-  "prevRunning": "Train is finishing its last trip · about {n} min late"
+  "prevRunning": "Train is finishing its last trip · about {n} min late",
+  "prevRunningShort": "Finishing its last trip · about {n} min late",
+  "waitTrain": "Waiting for the train"
 }

@@ -233,19 +233,34 @@ async function live(url, env) {
   return J(d.ok ? { ok: true, ageSec: Math.max(0, Math.round((Date.now() - d.tmstMs) / 1000)), eta: d.eta } : { ok: false, err: d.err }, 10);
 }
 
-// when the train actually passed each station, worked out from the logged CTA answers (repeat passes kept, unlike the passed table):
-// a station listed in one answer and gone from the next (or the run went out of service) was passed at its last predicted time,
-// no earlier than that answer and no later than the next one. CTA trouble (non-200) tells nothing and is skipped.
+// when the train actually passed each station, worked out from the logged CTA answers (repeat passes kept, unlike the passed table;
+// reworked from the Dec 8 log): each answer sorted by time;
+// a stop listed ahead of the next answer's soonest stop (by name, else by time), and due by then (+1 min), has been passed, at its last predicted time
+// (no earlier than that answer, no later than the next one). Matched by order and time, not by name: one answer lists both legs of a
+// round trip (Pink: Clinton, Morgan, Ashland twice), and repeats are kept (Clark/Lake each time the train comes back).
+// A cut-short answer (Dec 8 3:30 PM: 7 stops between answers of ~18) and a lone "not in service" mid-trip tell nothing: skipped
+// when they have under 60% of the stops of both the answer before and the one after (within 2.5 min). Out of service = all due stops passed.
+// CTA trouble (non-200) tells nothing and is skipped.
 export function passings(rows) {
-  const out = []; let prev = null, prevAt = '';
+  const A = [];
   for (const r of rows) {
-    let eta = null;
-    if (r.status === 200) try { const c = JSON.parse(r.body).ctatt || {}; eta = c.errCd && c.errCd !== '0' ? [] : [].concat(c.eta || []).filter(e => e.isFlt !== '1'); } catch (e) { /* not JSON */ }
-    if (!eta) continue;
-    if (prev) { const still = new Set(eta.map(e => e.staNm));
-      for (const e of prev) if (!still.has(e.staNm) && e.arrT <= r.at) out.push([e.staNm, (e.arrT < prevAt ? prevAt : e.arrT).slice(11, 19)]); }
-    prev = eta; prevAt = r.last_at || r.at;
+    if (r.status !== 200) continue;
+    let c; try { c = (typeof r.body === 'string' ? JSON.parse(r.body) : r.body || {}).ctatt || {}; } catch (e) { continue; }   // not JSON
+    const eta = c.errCd && c.errCd !== '0' ? [] : [].concat(c.eta || []).filter(e => e && e.isFlt !== '1' && e.arrT);
+    A.push({ at: r.at, last: r.last_at || r.at, eta: eta.map((e, i) => [e, i]).sort((x, y) => x[0].arrT < y[0].arrT ? -1 : x[0].arrT > y[0].arrT ? 1 : x[1] - y[1]).map(x => x[0]) });
   }
+  const out = [], sec = t => Date.parse(t + 'Z') / 1000, plus = (t, s) => new Date((sec(t) + s) * 1000).toISOString().slice(0, 19);
+  let P = null;
+  A.forEach((a, i) => {
+    const n = a.eta.length, nx = A[i + 1];
+    if (P && n < 0.6 * P.eta.length && nx && n < 0.6 * nx.eta.length && sec(nx.at) - sec(a.last) <= 150) return;   // cut short: skip
+    if (P) {
+      const f = a.eta[0], m = f ? P.eta.findIndex(e => e.staNm === f.staNm) : -1, lim = plus(a.at, 60);
+      const k = !f ? P.eta.length : m >= 0 ? m : P.eta.filter(e => e.arrT < f.arrT).length;   // the soonest stop now; not listed before: by time
+      for (const e of P.eta.slice(0, k)) if (e.arrT <= lim) out.push([e.staNm, (e.arrT < P.last ? P.last : e.arrT > a.at ? a.at : e.arrT).slice(11, 19)]);
+    }
+    P = a;
+  });
   return out;
 }
 
