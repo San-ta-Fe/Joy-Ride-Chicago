@@ -1,6 +1,7 @@
 {
   "appName": "Stop by Stop",
-  "tagline": "Tap a train to see every stop.",
+  "heading": "Pick your train ticket",
+  "tagline": "",
   "to": "TO",
   "parkedAt": "PARKED AT",
   "back": "All trains",

@@ -192,7 +192,7 @@
     const up = S.runs.filter(r => r.date >= today).sort((a, b) => key(a) < key(b) ? -1 : 1);
     const past = S.runs.filter(r => r.date < today).sort((a, b) => key(a) < key(b) ? 1 : -1);
     $('#app').innerHTML = `<div class="wrap p1">
-      <header class="top"><div><h1>${S.str.appName.includes(': ') ? esc(S.str.appName.split(': ')[0]) + `<span class="sub">${esc(S.str.appName.split(': ').slice(1).join(': '))}</span>` : esc(S.str.appName)}</h1>${S.str.tagline ? `<p>${esc(S.str.tagline)}</p>` : ''}</div>
+      <header class="top"><div><h1>${esc(S.str.heading || S.str.appName)}</h1>${S.str.tagline ? `<p>${esc(S.str.tagline)}</p>` : ''}</div>
         <button class="qbtn" id="q" aria-label="${esc(S.str.helpTitle)}">?</button></header>
       <section class="list" aria-label="Trips">${days(up, false) || `<p class="note">${esc(S.str.empty)}</p>`}</section>
       ${past.length ? `<details class="earlier"><summary>${esc(S.str.earlier)} (${past.length})</summary><div class="list">${days(past, true)}</div></details>` : ''}

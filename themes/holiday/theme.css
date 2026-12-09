@@ -9,3 +9,6 @@
 .qbtn::before { content: ''; position: absolute; right: 14px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--bg); }
 .stamp { border-color: #C60C30; color: #C60C30; }
 :root.night .stamp { border-color: #F9E300; color: #F9E300; }
+/* page 1 heading: holiday red on paper, tree-light gold at night */
+.p1 .top h1 { color: #C60C30; }
+:root.night .p1 .top h1 { color: #F9E300; }

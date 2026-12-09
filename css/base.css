@@ -289,8 +289,6 @@ a.ticket:active { transform: scale(.98); }
 }
 .p2 .meta .readsup { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* two-part title ("Holiday Trains: Ride 'Em All"): the second part on its own smaller line */
-.top h1 .sub { display: block; margin-top: 8px; font: 600 17px/1.3 var(--f-body); letter-spacing: 0; color: #C60C30; }
-:root.night .top h1 .sub { color: #F9E300; }
 #tbar.k-arrived .stub { background: var(--lc); color: var(--lt); }
 /* CTA Train Tracker link: plain underlined text, a quiet backup */
 .p2 .meta .cta a, #tbar .tx a { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
