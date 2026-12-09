@@ -213,7 +213,9 @@
       if (v && v.wait) { const pv = (r.prevId && S.runs.find(x => x.id === r.prevId)) || (prevOf(r) || {}).run;   // linked, or the same train's trip before
         let pl = pv && await prevLate(r); if (pl && !(pl.exp > 2)) pl = null;
         const pr = !!(pv && S.lv[pv.id] && S.lv[pv.id].on), first = (() => { try { const c = plan(r).CT; return c.info[c.origin].short; } catch (e) { return r.from; } })();   // pr: its previous trip still glowing = still on it
-        v = pv && ((S.lvSeen && S.lvSeen[pv.id]) || pr || (await ranLate(pv)) >= 5 || pl) ? { on: true, delay: pl ? pl.exp || null : null, ...(pl && pl.exp > 2 ? { start: Math.round(hm(r.depart) + pl.exp), est: true } : {}),
+        // ...only as long as the trip page waits: 15 min + the carried delay after the timetable start, while the previous trip still glows, or while CTA says it's coming
+        const inWin = v.on || pr || pageMin() < hm(r.depart) + 15 + (pl ? pl.exp : 0);
+        v = pv && inWin && ((S.lvSeen && S.lvSeen[pv.id]) || pr || (await ranLate(pv)) >= 5 || pl) ? { on: true, delay: pl ? pl.exp || null : null, ...(pl && pl.exp > 2 ? { start: Math.round(hm(r.depart) + pl.exp), est: true } : {}),
           nx: first, j: 0, wait: true, ...(pr ? { pr: pl ? pl.late : (S.lv[pv.id].delay || 0) } : {}) } : null; if (S.page !== 1) return; }
       if (JSON.stringify(v || null) === JSON.stringify(S.lv[r.id] || null)) continue;
       if (v) S.lv[r.id] = v; else delete S.lv[r.id];
@@ -241,9 +243,18 @@
       const d = m - T.times[i]; if (!T.info[i].sk && T.info[i].cta === n && d >= -5 && d <= 180) it.push([j, d]); }));
     const L = it.map(() => 1), pv = it.map(() => -1);
     it.forEach((x, k) => { for (let q = 0; q < k; q++) if (it[q][0] < x[0] && L[q] + 1 > L[k]) { L[k] = L[q] + 1; pv[k] = q; } });
+    // the trip ends the first time the train reaches our last stop after 3+ of our stops in order: later passings are a later trip on the
+    // same stations (Pink runs back and forth: the 4:38's passings fit the 2:46's stops as "124 min late", Dec 8)
+    const e0 = it.findIndex((x, k) => x[0] === O.length - 1 && L[k] >= 3); if (e0 >= 0) { it.length = L.length = pv.length = e0 + 1; }
     const walk = k => { const r = []; while (k >= 0) { r.unshift(it[k]); k = pv[k]; } return r; };
     let best = -1, end = -1; it.forEach((x, k) => { if (best < 0 || L[k] > L[best]) best = k; if (x[0] === O.length - 1 && (end < 0 || L[k] > L[end])) end = k; });
     return { all: best < 0 ? [] : walk(best), toEnd: end < 0 ? [] : walk(end) };
+  }
+  // page 1 saw the same train live past the first stop of a later trip today: this one is over (whatever CTA's passings say)
+  function laterSeen(run) {
+    const lv = liveOf(run); if (!lv || !S.lv) return false; let t0; try { const c = plan(run).CT; t0 = c.times[c.origin]; } catch (e) { return false; }
+    return S.runs.some(x => { const l = x !== run && x.date === run.date && liveOf(x), v = l && l.run === lv.run && S.lv[x.id];
+      if (!v || !v.on || v.wait || v.est || !(v.j > 0)) return false; try { const c = plan(x).CT; return c.times[c.origin] > t0; } catch (e) { return false; } });
   }
   async function ranLate(run) {
     const q = await ranSeq(run); if (!q || q.all.length < 2) return null;
@@ -643,7 +654,7 @@
       R = run; T = t; fix = null; est = null; if (!hasLive()) return null;
       const s = await fetchSnap(); if (S.page !== 1 || R !== run || (s && s.ageSec > GIVEUP)) return null;   // old answer: no word
       let d = digest(s);
-      if ((S.done && S.done[run.id]) || await ranDone(run) || (!d.fix && await ranMostly(run, s) != null)) d = { why: 'later' };
+      if ((S.done && S.done[run.id]) || laterSeen(run) || await ranDone(run) || (!d.fix && await ranMostly(run, s) != null)) d = { why: 'later' };
       if (S.page !== 1) return null;
       // start: when it left (or leaves) our first stop, by CTA (solid) or our estimate (est: hatched "~"), for the ticket's ~~3:08~~ 3:23
       // nx/at: the stop the train comes to next and when (the glowing ticket leads with it); guessed along the timetable + delay when CTA doesn't list it
@@ -654,6 +665,7 @@
       if (d.why === 'early') return { on: true, delay: null, nx: nm(0), j: 0, wait: true };          // CTA's times: not at our first stop yet, coming late
       if (d.why === 'handoff' || d.why === 'later') return { on: false };
       const rc = !['notrun', 'early', 'line', 'none', 'stop', 'fault'].includes(d.why) ? null : await ranRecent(run); if (S.page !== 1) return null;
+      if (rc && d.why === 'notrun' && rc.j >= O.length - 3 && m > t.times[t.dest] + Math.max(0, rc.delay)) return { on: false };   // out of service after passing our last stops, past its arrival at that delay: it got there
       if (rc) return { on: true, delay: rc.delay, start: Math.round(t.times[t.origin] + rc.delay), est: true, ...along(rc.delay) };                     // no answer to use, but CTA saw it pass our stops in the past 90 min
       if (['notrun', 'early', 'line'].includes(d.why) && m >= t.times[t.origin] && m < t.times[t.origin] + WAITLONG) return { wait: true };   // no word on our stops yet                    // now running as the next linked trip: this one is done
       return null;
