@@ -89,7 +89,7 @@
       const h = S.now.getHours();
       S.mode = m === 'auto' ? ((matchMedia('(prefers-color-scheme: dark)').matches || h >= 17 || h < 7) ? 'night' : 'day') : m;
       document.documentElement.classList.toggle('night', S.mode === 'night');
-      S.stations = {};
+      S.stations = {}; S.pin = pinGet();
       document.title = S.str.pageTitle || S.str.appName;
       addEventListener('hashchange', route);
       let rt, lastW = innerWidth; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (S.page === 2 && innerWidth !== lastW) { lastW = innerWidth; route(); } }, 150); });
@@ -108,10 +108,12 @@
   document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[href^="#run-"]'); if (!a) return;
     if (a.classList.contains('linked')) { S.via = 'linked'; const to = S.runs.find(r => '#run-' + encodeURIComponent(r.id) === a.getAttribute('href')), fr = S.runs.find(r => r.id === (to && (to.prevId === undefined ? '' : to.prevId)));
       Track.send({ e: 'linked_tap', from: (S.cur && S.cur.run.line) || '', to: (to && to.line) || '' }); }
-    else S.via = 'list'; }, true);
+    else { S.via = 'list'; S.fromPin = a.classList.contains('pass'); } }, true);
 
   function route() {
     const m = location.hash.match(/^#run[-=](.+)$/);
+    if (location.hash === '#pick') { S.pickBack = S.page === 1; if (S.page !== 1) page1(); openPick(); return; }   // came from page 1 = Back undoes the step
+    closePick();
     if (m) page2(decodeURIComponent(m[1])); else if (S.page !== 1) page1();
   }
 
@@ -157,21 +159,23 @@
     const stub = (verb) => `<div class="stub${L2 ? ' two' : ''}" style="--lc:${L.color};--lt:${L.text}">${verb ? `<div class="vb">${esc(verb)}</div>${ARW}` : ARW}<div class="ln">${esc(L.label)}</div>${L2 ? `<div class="ln2" style="background:${L2.color};color:${L2.text}">+ ${esc(L2.label)}</div>` : ''}${nStops ? `<div class="ns sr">${nStops} ${esc(s.stops)}</div>` : ''}</div>`;
     const date = withDate ? `<div class="date">${esc(dayLabel(run.date))}</div>` : '';
     const route = pk ? '' : `${esc(from ? shortN(run.line, from) + ' → ' : '')}${esc(run.toLabel || shortN(legs[legs.length - 1].line, dest))}`;
+    // your stop (pick your stop): "Wilson · 7:07 pm" on a trip that stops there; dimmed, never hidden, with "Doesn't stop at Wilson" on one that doesn't
+    const pl = past ? '' : pinLine(run), pinT = pl === null ? s.pinNotStop.replace('{stop}', S.pin.name) : pl, pinH = pinT ? `<div class="pinl">${esc(pinT)}</div>` : '', pinC = pl === null ? ' nopin' : '';
     if (live || stale || waitT) {
       let lb, st, tt, cls = '';
       if (stale) { lb = ''; st = s.lastSeenNear.replace('{stop}', lv.nx).replace('{t}', Math.round(lv.age / 60) + ' min'); tt = ''; }
       else if (waitT) { const st0 = lv.start != null && lv.start - hm(run.depart) > 2 ? lv.start : null; lb = s.startsAt; st = lv.nx; tt = st0 != null ? s.around.replace('{t}', fmt(st0).t + ' ' + fmt(st0).ap.toLowerCase()) : (lv.pr != null ? s.prevRunningShort.replace('{n}', Math.round(lv.pr)) : s.waitTrain); cls = ' w'; }
       else { lb = lv.last ? s.lastStop : s.nextStop; st = lv.nx; const n = Math.round(lv.at - nowM); tt = lv.due || n < 1 ? '' : s.inAbout.replace('{n}', n); }
-      const inner = `<div class="body trk">${date}<div class="nx">${bulb(live)}<small>${esc(lb)}</small></div><div class="st">${esc(st)}</div>${tt ? `<div class="mn${cls}">${esc(tt)}</div>` : ''}${stale ? '' : `<span class="tag run sr">${esc(s.onTheWay)}</span>`}</div>${santaTag(sa)}${stub(stale ? s.stubPreview : s.stubTrack)}`;
-      return `<a class="ticket tracking${stale ? '' : ' go'}${sa.length ? ' has-santa' : ''}" style="--lc:${L.color}" data-late="${esc(lateA)}" href="#run-${encodeURIComponent(run.id)}" aria-label="${esc((stale ? '' : s.onTheWay + ', ') + [lb, st, tt].filter(Boolean).join(' ') + '. ' + aria)}">${inner}</a>`;
+      const inner = `<div class="body trk">${date}<div class="nx">${bulb(live)}<small>${esc(lb)}</small></div><div class="st">${esc(st)}</div>${tt ? `<div class="mn${cls}">${esc(tt)}</div>` : ''}${pinH}${stale ? '' : `<span class="tag run sr">${esc(s.onTheWay)}</span>`}</div>${santaTag(sa)}${stub(stale ? s.stubPreview : s.stubTrack)}`;
+      return `<a class="ticket tracking${stale ? '' : ' go'}${sa.length ? ' has-santa' : ''}${pinC}" style="--lc:${L.color}" data-late="${esc(lateA)}" href="#run-${encodeURIComponent(run.id)}" aria-label="${esc((stale ? '' : s.onTheWay + ', ') + [lb, st, tt].filter(Boolean).join(' ') + '. ' + aria + (pinT ? '. ' + pinT : ''))}">${inner}</a>`;
     }
     const lf = !go && !pk && S.ranDep && S.ranDep[run.id] != null ? fmt(Math.round(S.ranDep[run.id])) : null;
     const inner = `<div class="body">${date}<div class="nx">${pk ? '' : bulb(false)}<small>${esc(pk ? s.parkedAt : lf ? s.leftAt : past ? s.past : s.scheduledAt)}</small></div>
       <div class="when"><b>${(lf || t).t}</b><small>${(lf || t).ap.toLowerCase()}</small>${go ? `<span class="tag run">${esc(s.onTheWay)}</span>` : ''}</div>
       <div class="from">${pk ? `<b>${esc(run.toLabel || dest)}</b>` : route}</div>
-      ${!go && ranN >= 5 ? `<div class="late">${esc(s.ranLate.replace('{n}', ranN))}</div>` : ''}</div>${santaTag(sa)}
+      ${pinH}${!go && ranN >= 5 ? `<div class="late">${esc(s.ranLate.replace('{n}', ranN))}</div>` : ''}</div>${santaTag(sa)}
       ${past ? `<span class="stamp" aria-hidden="true">${esc(s.past)}</span>` : ''}${stub(past ? '' : go ? s.stubTrack : s.stubPreview)}`;
-    return `<a class="ticket${past ? ' past' : ''}${go ? ' go' : ''}${sa.length ? ' has-santa' : ''}" data-late="${esc(lateA)}" href="#run-${encodeURIComponent(run.id)}" aria-label="${esc((go ? s.onTheWay + ', ' : '') + aria + (!go && ranN >= 5 ? ', ' + s.ranLate.replace('{n}', ranN) : '') + (past ? ', ' + s.past : ''))}">${inner}</a>`;
+    return `<a class="ticket${past ? ' past' : ''}${go ? ' go' : ''}${sa.length ? ' has-santa' : ''}${pinC}" data-late="${esc(lateA)}" href="#run-${encodeURIComponent(run.id)}" aria-label="${esc((go ? s.onTheWay + ', ' : '') + aria + (!go && ranN >= 5 ? ', ' + s.ranLate.replace('{n}', ranN) : '') + (past ? ', ' + s.past : '') + (pinT ? '. ' + pinT : ''))}">${inner}</a>`;
   }
 
   // tickets grouped by day under a dashed day divider (like the "continues below" bars)
@@ -194,11 +198,12 @@
     $('#app').innerHTML = `<div class="wrap p1">
       <header class="top"><div><h1>${esc(S.str.heading || S.str.appName)}</h1>${S.str.tagline ? `<p>${esc(S.str.tagline)}</p>` : ''}</div>
         <button class="qbtn" id="q" aria-label="${esc(S.str.helpTitle)}">?</button></header>
+      ${pinPanel()}
       <section class="list" aria-label="Trips">${days(up, false) || `<p class="note">${esc(S.str.empty)}</p>`}</section>
       ${past.length ? `<details class="earlier"><summary>${esc(S.str.earlier)} (${past.length})</summary><div class="list">${days(past, true)}</div></details>` : ''}
       <footer class="foot">${credits(S.str.credits)}<p>${esc(S.str.footer)}</p></footer></div>`;
     $('#q').onclick = openHelp; calm1();
-    clearInterval(S.p1poll); S.lv = S.lv || {};
+    clearInterval(S.p1poll); clearInterval(S.pinT); if (S.pin) S.pinT = setInterval(pinRefresh, 60000 / (S.speed > 1 ? Math.min(S.speed, 10) : 1)); S.lv = S.lv || {};
     p1Ran(up.filter(r => r.date === today && Live.ended(r)));
     const ed = $('details.earlier'); if (ed) ed.addEventListener('toggle', () => ed.open && p1Ran(past), { once: true });
     if (S.runs.some(r => r.date === today && canLive(r))) { p1Live(); S.p1poll = setInterval(p1Live, 60000 / (S.speed > 1 ? Math.min(S.speed, 10) : 1)); }
@@ -227,10 +232,112 @@
       if (v) S.lv[r.id] = v; else delete S.lv[r.id];
       const a = $(`.list a[href="#run-${CSS.escape(encodeURIComponent(r.id))}"]`); if (a) a.outerHTML = ticket(r, false);
     }
-    calm1();
+    calm1(); pinRefresh();
   }
   // one moving thing per screen: the edge lights hold still while a ticket glows
   const calm1 = () => document.documentElement.classList.toggle('calm', !!$('.list .ticket.go'));
+
+  // ---------- pick your stop (docs/research/2026-12-09-pick-your-stop.md) ----------
+  // One pinned station (name + line) for this visit only: sessionStorage, never localStorage, never sent anywhere.
+  // Page 1: "Pick your stop" panel, or the stop card (one block per pass); tickets say "Wilson · 7:07 pm" or dim with "Doesn't stop at Wilson".
+  const PIN = 'sbs_pin';
+  const pinGet = () => { try { const p = JSON.parse(sessionStorage.getItem(PIN) || 'null'); return p && p.line && p.name ? p : null; } catch (e) { return null; } };
+  const pinSet = p => { try { if (p) sessionStorage.setItem(PIN, JSON.stringify({ line: p.line, name: p.name })); else sessionStorage.removeItem(PIN); } catch (e) { /* private mode: this page only */ } S.pin = p; };
+  const lineNm = l => { const L = S.lines[l]; return L ? L.label.charAt(0) + L.label.slice(1).toLowerCase() : l; };
+  // every stop of every trip from today on: "line|name" -> [{run, k, j, t}] in date + time order (skipped stops are not passes)
+  function passIdx() {
+    const today = ymd(S.now); if (S.pidx && S.pidx.d === today) return S.pidx.m;
+    const m = {}, key = (d, t) => d + String(Math.round(t)).padStart(5, '0');
+    for (const run of S.runs.filter(r => r.date >= today)) {
+      let P; try { P = plan(run); } catch (e) { continue; } if (!P) continue; const C = P.CT;
+      C.order.forEach((k, j) => { const I = C.info[k]; if (I.sk) return; (m[I.line + '|' + I.name] = m[I.line + '|' + I.name] || []).push({ run, k, j, t: run.parked ? hm(run.depart) : C.times[k] }); });
+    }
+    Object.values(m).forEach(L => L.sort((a, b) => key(a.run.date, a.t) < key(b.run.date, b.t) ? -1 : 1));
+    S.pidx = { d: today, m }; return m;
+  }
+  const passesAt = p => (p && passIdx()[p.line + '|' + p.name]) || [];
+  // one pass now: k = day (not today) | sched | live | here | passed; t = minutes (timetable, or + the live delay)
+  function passNow(p) {
+    const run = p.run; if (run.date !== ymd(S.now)) return { k: 'day', t: p.t };
+    const lv = S.lv && S.lv[run.id], m = pageMin();
+    if (lv && lv.on === false) return { k: 'passed', t: p.t };
+    if (lv && lv.on && lv.j != null && !lv.wait && !(lv.age > 120)) {   // CTA follows the train: where it is against our stop
+      const d = lv.delay || 0; if (lv.j > p.j) return { k: 'passed', t: p.t + d };
+      if (lv.j === p.j && lv.due) return { k: 'here', t: lv.at };
+      return { k: 'live', t: lv.j === p.j && lv.at != null ? lv.at : p.t + d, n: p.j - lv.j + 1, late: d >= 5 ? Math.round(d) : 0 };
+    }
+    const t = p.t + (lv && lv.on && lv.delay > 0 ? lv.delay : 0);   // timetable (+ the last known delay)
+    return m > t + 1 ? { k: 'passed', t } : { k: 'sched', t };
+  }
+  const tmLow = t => { const f = fmt(Math.round(t)); return f.t + ' ' + f.ap.toLowerCase(); };
+  const destOf = run => run.toLabel || legsOf(run).slice(-1)[0].to;
+  // the stop card: header in the line colour (stop name + "Change stop"), then one dark block per pass, each a link to that trip
+  function pinPanel() {
+    const s = S.str, p = S.pin;
+    if (!p) return `<a class="pickp" href="#pick"><span><small>${esc(s.pickWait)}</small><b>${esc(s.pickStop)}</b></span><i aria-hidden="true">›</i></a>`;
+    const L = S.lines[p.line] || { color: '#565A5C', text: '#fff' }, all = passesAt(p), today = ymd(S.now);
+    const ps = all.filter(x => x.run.date === today).concat(all.filter(x => x.run.date > today)).slice(0, Math.max(6, all.filter(x => x.run.date === today).length));
+    const st = ps.map(x => passNow(x)), lastToday = ps.reduce((a, x, i) => x.run.date === today ? i : a, -1);   // "No more today" on today's last pass
+    const blocks = ps.map((x, i) => { const n = st[i], f = fmt(Math.round(n.t)), to = x.run.parked ? s.pinParked : s.pinTo.replace('{to}', destOf(x.run));
+      const line = n.k === 'day' ? dayLabel(x.run.date) : n.k === 'sched' ? s.scheduledAt : n.k === 'here' ? s.pinHere.replace('{stop}', p.name)
+        : n.k === 'passed' ? (i === lastToday ? s.pinPassedLast : s.pinPassed)
+        : (n.n === 1 ? s.pinLive1 : s.pinLiveN.replace('{n}', n.n)) + (n.late ? ', ' + s.pinLate.replace('{n}', n.late) : '');
+      const tm = n.k === 'here' ? `<b>${esc(s.pinNow)}</b>` : `<b>${f.t}</b><small>${f.ap}</small>`;
+      return `<a class="pass k-${n.k}" href="#run-${encodeURIComponent(x.run.id)}" aria-label="${esc((n.k === 'here' ? s.pinNow : n.k === 'passed' ? '' : f.t + ' ' + f.ap + ', ') + to + ', ' + line + '. ' + s.allStopsSr)}">
+        <span class="pt"><span class="tm">${tm}</span><span class="pl">${esc(to)} · ${esc(line)}</span></span><span class="pa" aria-hidden="true"><span>${esc(s.allStops)}</span>${ARW}</span></a>`; }).join('');
+    return `<section class="pin" aria-label="${esc(s.yourStop)}" style="--lc:${L.color};--lt:${L.text}"><div class="ph"><h2>${esc(p.name)}<span class="sr"> (${esc(lineNm(p.line))} ${esc(s.lineWord.toLowerCase())})</span></h2><a class="chg" href="#pick">${esc(s.changeStop)}</a></div>
+      ${blocks || `<p class="none">${esc(s.pinNone)}</p>`}</section>`;
+  }
+  // the ticket's pin line: "Wilson · 7:07 pm", or null when the trip doesn't stop there (the ticket dims)
+  function pinLine(run) {
+    if (!S.pin) return ''; const x = passesAt(S.pin).find(q => q.run === run), s = S.str;
+    if (!x) return null; const n = passNow(x);
+    return `${S.pin.name} · ${n.k === 'here' ? s.pinNow : n.k === 'passed' ? s.pinPassed.toLowerCase() : tmLow(n.t)}`;
+  }
+  // redraw the card when its times move on (once a minute; p1Live also calls it after a CTA answer)
+  function pinRefresh() {
+    if (S.page !== 1) return clearInterval(S.pinT); const c = $('.wrap.p1 > .pin'); if (!c) return;
+    const h = pinPanel(); if (c.outerHTML !== h) c.outerHTML = h;
+  }
+
+  // the picker: full screen over page 1 at #pick (the phone's Back closes it). Search, or a line -> its stations in route order.
+  async function openPick() {
+    const s = S.str; let el = $('#pick');
+    if (!el) { el = document.createElement('div'); el.id = 'pick'; el.className = 'pick'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'pick-title'); document.body.appendChild(el); }
+    document.documentElement.classList.add('picking');
+    await Promise.all(Object.keys(S.lines).map(l => S.stations[l] ? 0 : getJSON('data/stations_' + l + '.json').then(j => { S.stations[l] = j; }).catch(() => {})));
+    if (location.hash !== '#pick') return;
+    el.innerHTML = `<div class="pk-top"><button class="back" id="pback"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(s.pickBack)}</button><h2 id="pick-title">${esc(s.pickStop)}</h2></div>
+      ${S.pin ? `<button class="unpin" id="unpin">${esc(s.removeStop.replace('{name}', S.pin.name))}</button>` : ''}
+      <label class="sr" for="pq">${esc(s.pickSearch)}</label><input id="pq" type="search" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="${esc(s.pickSearch)}">
+      <div class="pk-res" id="pres" aria-live="polite"></div>`;
+    const q = $('#pq'), res = $('#pres'); let line = null;
+    const nextOf = (l, n) => { const x = passesAt({ line: l, name: n }).find(p => passNow(p).k !== 'passed'); if (!x) return s.noTrainHere;
+      return (x.run.date === ymd(S.now) ? s.pickToday : dayLabel(x.run.date)) + ' · ' + tmLow(x.t); };
+    const row = (l, n) => { const L = S.lines[l]; return `<button class="prow" data-l="${esc(l)}" data-n="${esc(n)}" style="--lc:${L.color}"><span class="nm">${esc(n)}</span><span class="ln">${esc(lineNm(l))}</span><span class="nx">${esc(nextOf(l, n))}</span></button>`; };
+    const names = l => [...new Set(((S.stations[l] || {}).stations || []).map(x => x.name))];
+    const draw = () => { const t = q.value.trim().toLowerCase();
+      if (t) { const all = Object.keys(S.lines).flatMap(l => names(l).map(n => [l, n])), lo = n => n.toLowerCase();
+        const hits = all.filter(([, n]) => lo(n).startsWith(t)).concat(all.filter(([, n]) => !lo(n).startsWith(t) && lo(n).includes(t))).slice(0, 30);
+        res.innerHTML = hits.length ? hits.map(([l, n]) => row(l, n)).join('') : `<p class="note">${esc(s.pickNone)}</p>`; return; }
+      res.innerHTML = line ? `<button class="alll" id="alll">‹ ${esc(s.allLines)}</button>${names(line).map(n => row(line, n)).join('')}`
+        : `<div class="plines">${Object.keys(S.lines).filter(l => S.stations[l]).map(l => `<button class="pline" data-line="${esc(l)}" style="--lc:${S.lines[l].color};--lt:${S.lines[l].text}">${esc(lineNm(l))}</button>`).join('')}</div>`; };
+    q.oninput = draw;
+    res.onclick = e => { const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.line) { line = b.dataset.line; draw(); res.querySelector('.prow') && res.querySelector('.prow').focus(); }
+      else if (b.id === 'alll') { line = null; draw(); }
+      else if (b.dataset.n) { pinSet({ line: b.dataset.l, name: b.dataset.n }); leavePick(); } };
+    $('#pback').onclick = leavePick;
+    if ($('#unpin')) $('#unpin').onclick = () => { pinSet(null); leavePick(); };
+    draw(); scrollTo(0, 0); q.focus({ preventScroll: true });
+  }
+  // close the picker: undo the #pick step when we added it, else drop it in place; page 1 redrawn with the (new) pin
+  function leavePick() {
+    closePick();
+    try { if (S.pickBack && history.length > 1) history.back(); else history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* viewer may block */ }
+    S.pickBack = false; page1();
+  }
+  const closePick = () => { const el = $('#pick'); if (el) el.remove(); document.documentElement.classList.remove('picking'); };
 
   // how late a finished trip really ran: CTA's station passings for its run that day (/api/ran, or ?ran=<json> to test),
   // matched to the trip's stops in route order (longest in-order run, -5 … +180 min of the timetable), median of (passed − timetable)
@@ -429,7 +536,7 @@
 
   // ---------- page 2 ----------
   async function page2(id) {
-    S.page = 2; const via = S.via || 'direct'; S.via = null; document.documentElement.classList.add('calm');
+    S.page = 2; const via = S.via || 'direct', fromPin = !!S.fromPin; S.via = null; S.fromPin = false; document.documentElement.classList.add('calm');
     const run = S.runs.find(r => r.id === id), s = S.str;
     const backBtn = `<button class="back" id="back"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(s.back)}</button>`;
     // show the list directly (history.back is blocked in some embedded viewers), then make the address match without adding a step
@@ -450,8 +557,10 @@
     const deskL = dk && legs.every(g => g.st.desktop);
     const W = Math.round(deskL ? mapW : Math.max(280, dk ? Math.min(420, (mapW - 20 * (nParts - 1)) / nParts) : Math.min(innerWidth - 2 * gut, 520)));
     document.documentElement.style.setProperty('--W', W + 'px');
+    // your stop (pick your stop): "YOUR STOP" on its row and its map chip
+    const mine = k => !!S.pin && !CT.info[k].sk && CT.info[k].line === S.pin.line && CT.info[k].name === S.pin.name;
     const listItems = CT.order.map(k => { const f = fmt(CT.times[k]), I = CT.info[k], sk = I.sk;
-      return `<li data-i="${k}"${k === CT.origin ? ' data-o="1"' : ''}${sk ? ` class="sk"${sk.note ? ` title="${esc(sk.note)}"` : ''}` : ''}><span>${esc(I.name)}</span><b>${sk ? esc(s.noStop) : f.t + ' ' + f.ap}</b></li>`; }).join('');
+      return `<li data-i="${k}"${k === CT.origin ? ' data-o="1"' : ''}${sk ? ` class="sk"${sk.note ? ` title="${esc(sk.note)}"` : ''}` : mine(k) ? ' class="mine"' : ''}><span>${esc(I.name)}${mine(k) ? ` <i class="ys">${esc(s.yourStopTag)}</i>` : ''}</span><b>${sk ? esc(s.noStop) : f.t + ' ' + f.ap}</b></li>`; }).join('');
     // one short line per reason: "No stop at Quincy"
     const skBy = {}; CT.order.forEach(k => { const r = CT.info[k].sk; if (r) (skBy[r.note || ''] = skBy[r.note || ''] || []).push(CT.info[k].name); });
     const byN = CT.bypass.length, byNote = byN ? `<span class="sknote" title="${esc(CT.bypass.join(', '))}">${esc(byN > 2 ? s.noStopLoop.replace('{n}', byN) : s.noStopAt + ' ' + CT.bypass.join(', '))}</span>` : '';
@@ -492,7 +601,9 @@
     if (S.navigated) $('#dock h1').focus({ preventScroll: true }); S.navigated = true;
     fitChips(); if (document.fonts) document.fonts.ready.then(fitChips);
     // other days (and parked trains): open on the first stop, the way today's trip opens on the train (Dec 9 feedback)
-    if (!today || run.parked) { const toStart = () => { const p = S.pos && S.pos[CT.origin], tile = p && $(`.tile[data-t="${p.t}"]`); if (!tile || S.cur.run !== run || scrollY > 0) return;
+    // ...or on your stop when its card's block opened the trip
+    const pk0 = fromPin ? CT.order.find(mine) : undefined;
+    if (!today || run.parked || pk0 != null) { const toStart = () => { const p = S.pos && S.pos[pk0 != null ? pk0 : CT.origin], tile = p && $(`.tile[data-t="${p.t}"]`); if (!tile || S.cur.run !== run || scrollY > 0) return;
       scrollTo(0, Math.max(0, scrollY + tile.getBoundingClientRect().top + p.y - innerHeight * .4)); }; requestAnimationFrame(toStart); }
     if (run.parked) Live.stop(); else Live.start(run, CT);   // parked: no ride, nothing to track
     const subEl = $('#tbar[data-static] .sub');
@@ -627,7 +738,8 @@
     const chip = c => { if (c.p.note) return `<div class="chip dn" style="left:${c.left.toFixed(1)}px;top:${c.top.toFixed(1)}px"><span>${esc(c.p.name)}</span></div>`;
       const f = fmt(T.times[c.p.i]);
       if (c.p.sk) return `<div class="chip sk${c.cls ? ' ' + c.cls : ''}" data-i="${base + c.p.i}" style="left:${c.left.toFixed(1)}px;top:${c.top.toFixed(1)}px">${c.num ? `<i class="nb">${c.num}</i>` : ''}<b>${esc(S.str.noStop)}</b><span>${esc(c.p.name)}</span></div>`;
-      return `<div class="chip${c.cls ? ' ' + c.cls : ''}${c.p.sw ? ' hs' : ''}${!base && c.p.i === T.origin ? ' o' : ''}" data-i="${base + c.p.i}" data-plan="${f.t} ${f.ap}" style="left:${c.left.toFixed(1)}px;top:${c.top.toFixed(1)}px">${c.num ? `<i class="nb">${c.num}</i>` : ''}<b>${f.t}${f.ap !== a0 ? `<small>${f.ap}</small>` : ''}</b><span>${sa.some(x => x.at === st.stations[c.p.i].name) ? HAT : ''}${esc(c.p.name)}</span>${c.p.sw ? `<em class="sw">${esc(S.str.santaShort || 'Santa')} ${esc(c.p.sw)}</em>` : ''}</div>`; };
+      const my = !!S.pin && run.line === S.pin.line && st.stations[c.p.i].name === S.pin.name;
+      return `<div class="chip${c.cls ? ' ' + c.cls : ''}${c.p.sw ? ' hs' : ''}${!base && c.p.i === T.origin ? ' o' : ''}${my ? ' mine' : ''}"${my ? ` data-ys="${esc(S.str.yourStopTag)}"` : ''} data-i="${base + c.p.i}" data-plan="${f.t} ${f.ap}" style="left:${c.left.toFixed(1)}px;top:${c.top.toFixed(1)}px">${c.num ? `<i class="nb">${c.num}</i>` : ''}<b>${f.t}${f.ap !== a0 ? `<small>${f.ap}</small>` : ''}</b><span>${sa.some(x => x.at === st.stations[c.p.i].name) ? HAT : ''}${esc(c.p.name)}</span>${c.p.sw ? `<em class="sw">${esc(S.str.santaShort || 'Santa')} ${esc(c.p.sw)}</em>` : ''}</div>`; };
     // track next to a skipped stop: [child station index] whose stored "trk" runs from its parent
     const segs = []; T.order.forEach((i, k) => { const j = T.order[k + 1]; if (j == null) return;
       if (!skipRule(run, st.stations[i].name) && !skipRule(run, st.stations[j].name)) return;

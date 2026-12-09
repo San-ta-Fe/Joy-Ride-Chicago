@@ -546,3 +546,57 @@ a.ticket:active { transform: scale(.98); }
   .dk .stops .lt { display: none; }   /* the bar above already says how late it runs: one loud line */
   .dk .col .tile { max-width: none; }
 }
+
+/* ---------- pick your stop (docs/research/2026-12-09-pick-your-stop.md) ---------- */
+/* not pinned: one full-width ink panel above the tickets (the top section's two colours: paper + ink) */
+.pickp { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 76px; margin: 0 0 18px; padding: 12px 16px; border-radius: var(--radius); background: var(--ink); color: var(--bg); }
+.pickp span { display: flex; flex-direction: column; gap: 4px; }
+.pickp small { font: 700 15px/1.2 var(--f-body); opacity: .75; }
+.pickp b { font: 700 30px/1 var(--f-head); }
+.pickp i { font: 700 40px/1 var(--f-head); font-style: normal; }
+/* the stop card: header in the line colour, then one dark block per pass */
+.pin { margin: 0 0 18px; border-radius: var(--radius); overflow: hidden; background: #1E1A14; }
+:root.night .pin { background: #2A241C; }
+.pin .ph { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 6px 12px 16px; background: var(--lc); color: var(--lt); }
+.pin h2 { margin: 0; min-width: 0; font: 700 34px/1 var(--f-head); overflow-wrap: anywhere; }
+.pin .chg { flex: none; display: flex; align-items: center; min-height: 44px; padding: 0 10px; color: inherit; font: 700 15px var(--f-mono); text-decoration: underline 2px; text-underline-offset: 5px; }
+.pass { display: flex; align-items: stretch; color: #F1EBDD; border-top: 2px solid rgba(241,235,221,.12); }
+.pass:first-of-type { border-top: 0; }
+.pass .pt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 14px 12px 14px 16px; }
+.pass .tm { display: flex; align-items: baseline; gap: 5px; align-self: flex-start; }
+.pass .tm b { font: 700 40px/1 var(--f-mono); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.pass .tm small { font: 700 15px var(--f-mono); }
+/* timetable = plain cream time, no box (Dec 9 feedback); glow = live; strike = gone */
+.pass.k-live .tm, .pass.k-here .tm { color: #FFE7A3; text-shadow: 0 0 6px rgba(var(--glow), .85), 0 0 18px rgba(var(--glow), .55); }   /* glow = live */
+.pass.k-passed .tm { color: #A39883; text-decoration: line-through 3px; }   /* strike = gone */
+.pass .pl { font: 700 15px/1.3 var(--f-body); }
+.pass.k-passed .pl { color: #B9AE98; }
+.pass .pa { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 104px; border-left: 2px dashed rgba(241,235,221,.35); }
+.pass .pa span { font: 700 13px/1 var(--f-mono); letter-spacing: .1em; }
+.pin .none { margin: 0; padding: 16px; color: #F1EBDD; font: 700 15px/1.3 var(--f-body); }
+/* tickets while a stop is pinned: the stop and its time; trips that don't stop there dim (never hidden) */
+.ticket .pinl { margin-top: 4px; font: 700 15px/1.2 var(--f-body); color: var(--ink); }
+.ticket.nopin { opacity: .5; }
+/* the picker: full screen over page 1 */
+:root.picking #app, :root.picking .decor { display: none; }
+.pick { max-width: calc(520px + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter) 40px; }
+.pk-top { display: flex; align-items: center; gap: 14px; margin: 20px 0 14px; }
+.pk-top .back { margin: 0; min-height: 48px; }
+.pk-top h2 { margin: 0; font: 700 28px/1 var(--f-head); }
+.unpin { display: block; width: 100%; min-height: 48px; margin: 0 0 12px; border: 0; border-radius: var(--radius); background: var(--tk); color: var(--ink); font: 700 17px var(--f-head); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+#pq { display: block; width: 100%; height: 56px; padding: 0 14px; border: 3px solid var(--ink); border-radius: var(--radius); background: var(--tk); color: var(--ink); font: 400 20px var(--f-body); }
+.pk-res { margin-top: 14px; }
+.plines { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pline { min-height: 60px; border: 0; border-radius: var(--radius); background: var(--lc); color: var(--lt); font: 700 22px var(--f-head); cursor: pointer; }
+.alll { min-height: 44px; margin-bottom: 6px; padding: 0; border: 0; background: none; color: var(--ink); font: 700 17px var(--f-head); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.prow { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; min-height: 60px; padding: 9px 4px 9px 16px; border: 0; border-bottom: 1px dashed var(--perf); background: linear-gradient(90deg, var(--lc) 0 6px, transparent 6px); color: var(--ink); text-align: left; cursor: pointer; }
+.prow .nm { font: 700 20px/1.15 var(--f-head); }
+.prow .ln { align-self: center; font: 700 13px var(--f-mono); letter-spacing: .06em; color: var(--muted); }
+.prow .nx { grid-column: 1 / -1; font: 400 15px var(--f-body); color: var(--muted); }
+/* trip page: your stop */
+.stops li.mine { background: var(--ink); color: var(--bg); padding-left: 8px; padding-right: 8px; }
+.stops li .ys, .chip.mine::before { font: 700 11px/1 var(--f-mono); letter-spacing: .08em; font-style: normal; }
+.stops li .ys { margin-left: 6px; padding: 2px 5px; border-radius: 3px; background: var(--bg); color: var(--ink); vertical-align: 2px; }
+.chip.mine { overflow: visible; box-shadow: 0 0 0 3px var(--ink); }
+.chip.mine > :first-child { border-radius: 4px 0 0 4px; } .chip.mine > :last-child { border-radius: 0 4px 4px 0; }
+.chip.mine::before { content: attr(data-ys); position: absolute; left: 0; bottom: calc(100% + 4px); padding: 3px 5px; border-radius: 3px; background: var(--ink); color: var(--bg); white-space: nowrap; pointer-events: none; }

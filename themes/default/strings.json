@@ -28,8 +28,12 @@
       "Tap a ticket to see its time at every stop, right on the map."
     ],
     [
-      "Times are estimates.",
-      "Get there a few minutes early."
+      "Or pick your stop.",
+      "Choose where you’re waiting. We’ll show when the train gets there."
+    ],
+    [
+      "Glowing time = live.",
+      "A plain time is from the timetable. Times are estimates, so get there a few minutes early."
     ]
   ],
   "close": "Got it",
@@ -156,5 +160,30 @@
   "stubPreview": "Preview times",
   "stubTrack": "Track live",
   "runningLate": "Running about {n} min late",
-  "leftAt": "Left"
+  "leftAt": "Left",
+  "pickWait": "Waiting at a station?",
+  "pickStop": "Pick your stop",
+  "pickBack": "Back",
+  "pickSearch": "Type a station name",
+  "pickNone": "No station by that name.",
+  "allLines": "All lines",
+  "removeStop": "Remove my stop ({name})",
+  "changeStop": "Change stop",
+  "yourStop": "Your stop",
+  "yourStopTag": "YOUR STOP",
+  "allStops": "ALL STOPS",
+  "allStopsSr": "See all stops",
+  "pinTo": "To {to}",
+  "pinParked": "Parked here",
+  "pinLive1": "Live, 1 stop away",
+  "pinLiveN": "Live, {n} stops away",
+  "pinLate": "{n} min late",
+  "pinHere": "At {stop} now",
+  "pinNow": "Now",
+  "pinPassed": "Passed",
+  "pinPassedLast": "Passed. No more today.",
+  "pinNone": "No train stops here this season.",
+  "pinNotStop": "Doesn’t stop at {stop}",
+  "noTrainHere": "no train",
+  "pickToday": "Today"
 }

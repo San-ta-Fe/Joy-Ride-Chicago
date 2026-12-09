@@ -41,12 +41,16 @@
       "Tap a ticket to see when it reaches every stop, right on the map."
     ],
     [
-      "Find Santa.",
-      "A red Santa tag shows where and when he's taking photos. Not every train has one."
+      "Or pick your stop.",
+      "Choose where you’re waiting. We’ll show when the train gets there."
     ],
     [
-      "Times are estimates.",
-      "Get there a few minutes early."
+      "Glowing time = live.",
+      "A plain time is from the timetable. Times are estimates, so get there a few minutes early."
+    ],
+    [
+      "Find Santa.",
+      "A red Santa tag shows where and when he’s taking photos. Not every train has one."
     ]
   ],
   "helpSmall": [
@@ -56,5 +60,7 @@
     "We count visits and taps to improve the site: nothing personal, no cookies."
   ],
   "pageTitle": "Holiday Trains: when to hop on?",
-  "shortName": "Holiday Trains"
+  "shortName": "Holiday Trains",
+  "pinNone": "No holiday train stops here this season.",
+  "noTrainHere": "no holiday train"
 }
