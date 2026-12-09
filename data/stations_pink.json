@@ -318,6 +318,16 @@
       619.2,
       745.0
      ]
+    ],
+    "i": [
+     [
+      16.8,
+      1009.4
+     ],
+     [
+      132.7,
+      1010.1
+     ]
     ]
    }
   },
@@ -574,6 +584,7 @@
    3
   ]
  ],
+ "note_turn": "turnMin from the Dec 8 log (run 1225): at Clark/Lake the train arrived ~3:18 and left on its next trip ~3:24, arrived ~4:47 and left ~4:52 (5 min); at 54th/Cermak it arrived ~4:09 and left ~4:18 (9 min).",
  "linkTrk": {
   "20-13": {
    "m": [
@@ -597,8 +608,29 @@
      568,
      745
     ]
+   ],
+   "i": [
+    [
+     86.4,
+     1083.2
+    ],
+    [
+     85.9,
+     1023.2
+    ],
+    [
+     81.5,
+     1014.4
+    ],
+    [
+     71.0,
+     1009.1
+    ],
+    [
+     16.8,
+     1009.4
+    ]
    ]
   }
- },
- "note_turn": "turnMin from the Dec 8 log (run 1225): at Clark/Lake the train arrived ~3:18 and left on its next trip ~3:24, arrived ~4:47 and left ~4:52 (5 min); at 54th/Cermak it arrived ~4:09 and left ~4:18 (9 min)."
+ }
 }
