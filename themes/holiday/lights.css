@@ -6,9 +6,18 @@
 .decor .l, .decor .r { top: 0; bottom: 0; width: 34px; }
 .decor .t { top: 0; background-image: url(lights/top_day.svg); }
 .decor .b { bottom: 0; background-image: url(lights/bottom_day.svg); background-position: 19px 0; }
-.decor .l { left: 0; background-image: url(lights/left_day.svg); background-position: 0 114px; }
-.decor .r { right: 0; background-image: url(lights/right_day.svg); background-position: 0 190px; }
+.decor .l { left: 0; background-image: url(lights/left_day.svg); background-position: 0 144px; }
+.decor .r { right: 0; background-image: url(lights/right_day.svg); background-position: 0 240px; }
 :root.night .decor .t { background-image: url(lights/top_night.svg); }
 :root.night .decor .b { background-image: url(lights/bottom_night.svg); }
 :root.night .decor .l { background-image: url(lights/left_night.svg); }
 :root.night .decor .r { background-image: url(lights/right_night.svg); }
+/* one moving thing per screen: still lights on the trip page and while a page-1 ticket glows (html.calm) */
+:root.calm .decor .t { background-image: url(lights/top_day_still.svg); }
+:root.calm .decor .b { background-image: url(lights/bottom_day_still.svg); }
+:root.calm .decor .l { background-image: url(lights/left_day_still.svg); }
+:root.calm .decor .r { background-image: url(lights/right_day_still.svg); }
+:root.night.calm .decor .t { background-image: url(lights/top_night_still.svg); }
+:root.night.calm .decor .b { background-image: url(lights/bottom_night_still.svg); }
+:root.night.calm .decor .l { background-image: url(lights/left_night_still.svg); }
+:root.night.calm .decor .r { background-image: url(lights/right_night_still.svg); }
