@@ -124,7 +124,6 @@ a.ticket:active { transform: scale(.98); }
 }
 
 /* ---------- MVP2: train + status banner (style B: flat panels, no outlines; map chips unchanged) ---------- */
-.back { background: transparent; color: var(--ink); padding: 0 8px 0 0; font-size: 22px; }
 #train { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 5; pointer-events: none; transition: transform 2s linear; }
 #train.glide { transition: transform 1.5s ease-in-out; }
 #train.jump { transition: none; }
@@ -134,14 +133,18 @@ a.ticket:active { transform: scale(.98); }
 @property --hl-o { syntax: '<number>'; inherits: true; initial-value: 1; }
 :root { --train-anim: tr-blink; --train-light: #fff; }
 :root.night { --train-light: #FFB547; }
-#train svg { position: absolute; left: -20px; top: -12px; width: 40px; height: 24px; overflow: visible; }
+/* Dec 8 feedback: 1.4x bigger (car ~42 px, about 2 stop badges long) and it breathes with the live page-1 ticket's glow (--glow) */
+#train svg { position: absolute; left: -28px; top: -17px; width: 56px; height: 34px; overflow: visible; animation: trglow 2.6s ease-in-out infinite alternate; }
+@keyframes trglow { from { filter: drop-shadow(0 0 3px rgba(var(--glow), .45)); } to { filter: drop-shadow(0 0 10px rgba(var(--glow), .95)); } }
+#train.guess svg { animation: none; filter: none; }
+.tile .chip { z-index: 6; }   /* the bigger car slides under stop labels, never hides a time */
 #train .halo { fill: var(--bg); }
 #train .body { fill: var(--ink); }
 #train .hl { fill: var(--train-light); opacity: var(--hl-o); }
 #train .car { animation: var(--train-anim) 2s ease-in-out infinite; }
 @keyframes tr-blink { 0%, 50% { --hl-o: 1; animation-timing-function: steps(1, end); } 25%, 75% { --hl-o: 0; animation-timing-function: steps(1, end); } }
 @keyframes tr-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(2.5px); } }
-@media (prefers-reduced-motion: reduce) { #train .car { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #train .car { animation: none; } #train svg { animation: none; filter: drop-shadow(0 0 7px rgba(var(--glow), .75)); } #train.guess svg { filter: none; } }
 #tbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: stretch; width: 100%; min-height: 88px;
   margin: 0; padding: 0 0 env(safe-area-inset-bottom); border: 0; border-radius: 0; background: var(--ink); color: var(--bg);
   font: 17px/1.3 var(--f-body); text-align: left; cursor: pointer; }
@@ -234,8 +237,12 @@ a.ticket:active { transform: scale(.98); }
 .topbar { position: sticky; top: 0; z-index: 8; display: flex; align-items: center; gap: 12px; padding: 4px var(--gutter); background: var(--bg); border-bottom: 2px dashed transparent; }
 .topbar.scrolled { border-bottom-color: var(--perf); }
 .topbar .back { margin: 0; height: 44px; }
-.topbar .tb-t { margin-left: auto; font: 700 15px var(--f-mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity .2s; }
+.topbar .tb-t { flex: 1; min-width: 0; font: 700 16px/1.15 var(--f-head); color: var(--ink); overflow-wrap: anywhere; opacity: 0; transition: opacity .2s; }   /* Dec 9 feedback: "To <destination>" in full, no start time */
 .topbar.scrolled .tb-t { opacity: 1; }
+/* Dec 9 back-to-list: Back loud (ink) on the left, help quiet on the right; no gift tag on page 2 */
+.topbar .back { flex: none; }
+.topbar .qbtn { margin-left: auto; width: 32px; height: 44px; padding: 0; border-radius: 4px; background: none; color: var(--ink); font-size: 24px; clip-path: none; }   /* Dec 9 feedback: plain "?", no box */
+.topbar .qbtn::before { content: none; }
 :root[data-theme="holiday"] .topbar { padding-left: 40px; padding-right: 40px; }
 @media (min-width: 900px) { .topbar { padding-left: max(var(--gutter), calc((100vw - 1160px) / 2)); padding-right: max(var(--gutter), calc((100vw - 1160px) / 2)); } }
 @media (prefers-reduced-motion: reduce) { .topbar .tb-t { transition: none; } }
@@ -247,6 +254,10 @@ a.ticket:active { transform: scale(.98); }
 .p2 .trip .t2 { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 6px; margin-top: 6px; }
 .p2 .trip .t2 b { font: 700 32px/1 var(--f-mono); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .p2 .trip .t2 small { font: 700 14px var(--f-mono); }
+/* Dec 8 feedback: late train = the real (or ~estimated) departure big, the timetable small, faint and struck */
+.p2 .trip .t2 .sch { font: 400 13px var(--f-mono); color: var(--muted); text-decoration-thickness: 1.5px; }
+.p2 .trip .t2 b.est { padding: 0 3px; border-radius: 3px; font-style: italic; background-image: repeating-linear-gradient(135deg, rgba(var(--hatch), .14) 0 3px, transparent 3px 7px); }
+:root { --hatch: 0, 0, 0; } :root.night { --hatch: 255, 255, 255; }
 .p2 .trip .t2 .rt { margin-left: 6px; font: 700 20px/1.2 var(--f-head); }
 .p2 .meta { margin: 6px 0 12px; font-size: 14px; line-height: 1.45; color: var(--muted); }
 .p2 .meta .sep { font-style: normal; }
@@ -303,9 +314,10 @@ a.ticket:active { transform: scale(.98); }
 /* zoom label: small and quiet */
 .zoom { left: 6px; top: 6px; gap: 4px; padding: 2px 6px; background: color-mix(in srgb, var(--bg) 85%, transparent); color: var(--muted); font-size: 11px; }
 .zoom svg { width: 11px; height: 11px; }
-/* holiday: on the trip page keep only the top and bottom lights, give the map the width */
+/* holiday: the trip page gives the map the width */
 :root[data-theme="holiday"][data-page="2"] { --gutter: 20px; }
-:root[data-theme="holiday"][data-page="2"] .decor .l, :root[data-theme="holiday"][data-page="2"] .decor .r { display: none; }
+/* Dec 9 feedback: no string lights on the trip page at all (noise reduction) */
+:root[data-theme="holiday"][data-page="2"] .decor { display: none; }
 :root[data-theme="holiday"][data-page="2"] .topbar { padding-left: 20px; padding-right: 20px; }
 /* banner: shorter when it has one line */
 #tbar { min-height: 64px; }
@@ -324,11 +336,18 @@ a.ticket:active { transform: scale(.98); }
 .card .hi { position: relative; display: inline-block; width: 22px; height: 11px; border-radius: 3px; vertical-align: 0; background: var(--ink); }
 .card .hi.seen::after { content: ''; position: absolute; right: 3px; top: 3.5px; width: 4px; height: 4px; border-radius: 50%; background: var(--train-light); }
 .card .hi.guess { opacity: .5; }
+.card .hi.seen { box-shadow: 0 0 6px 1px rgba(var(--glow), .7); }
 .card p.fine { margin-top: 16px; padding-top: 10px; border-top: 2px dashed var(--perf); font-size: 14px; color: var(--muted); }
 /* past trip: "Ran about N min late" + why the map times differ */
 .p2 .meta .ran small { display: block; margin-top: 3px; font: 400 13px/1.3 var(--f-body); color: var(--muted); }
 /* one time per stop (Dec 8 handoff, rule 1-2): live CTA time solid, timetable struck through beside it; passed stops struck + PAST */
-.chip b s, .stops li b s { margin-right: 5px; font-weight: 400; opacity: .75; text-decoration-thickness: 2px; }
+/* Dec 8 feedback: struck timetable small and faint beside the live time; passed stops recede (one muted time, no line colour, no stamp) */
+.chip b s, .stops li b s { margin-right: 5px; font-size: 11px; font-weight: 400; opacity: .55; text-decoration-thickness: 1.5px; }
+.chip[data-st="past"] b { background: var(--trk-off); color: var(--muted); font-weight: 400; }
+.chip[data-st="past"] span { color: var(--muted); font-weight: 400; }
+.chip.o[data-st="past"] span { background: var(--tk); }
+.chip[data-st="past"] b small { opacity: .8; }
+.stops li[data-st="past"] span, .stops li[data-st="past"] b { color: var(--muted); font-weight: 400; }
 .chip b s small { margin-left: 1px; }
 .chip b .ps, .stops li b .ps { margin-left: 5px; padding: 2px 3px 1px; border-radius: 2px; background: var(--lt); color: var(--lc); font: 700 10px/1 var(--f-mono); font-style: normal; letter-spacing: .06em; }
 .chip[data-st="past"] b .lv { margin-left: 0; }
@@ -346,5 +365,132 @@ a.ticket:active { transform: scale(.98); }
 #tbar .hl .lb { font-size: 15px; opacity: .8; }
 #tbar .hl b { font-size: 19px; }
 #tbar .hl .flap { margin-left: 2px; }
-#tbar .flap s { margin-right: 4px; font-weight: 400; opacity: .7; text-decoration-thickness: 2px; }
+#tbar .flap s { margin-right: 4px; font-size: 12px; font-weight: 400; opacity: .5; text-decoration-thickness: 1.5px; }
 #tbar .flap.est { font-style: italic; background-image: repeating-linear-gradient(135deg, rgba(0,0,0,.14) 0 3px, transparent 3px 7px); }
+/* ---------- live tracker (Dec 8 feedback): while a trip glows, lead with the next stop and its time; route second ---------- */
+.p2 .trip .trk { margin: 2px 0 10px; }
+.p2 .trip .trk .lb { display: block; font: 700 13px/1 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.p2 .trip .trk .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; }
+.p2 .trip .trk .row b { font: 700 28px/1.05 var(--f-head); letter-spacing: -.01em; }
+.trk .flap { display: inline-flex; align-items: baseline; padding: 3px 7px; border-radius: 3px; background: var(--ink); color: var(--bg);
+  font: 700 32px/1 var(--f-mono); font-style: normal; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.trk .flap s { margin-right: 7px; font-size: 13px; font-weight: 400; opacity: .55; letter-spacing: 0; text-decoration-thickness: 1.5px; }
+.trk .flap.est { font-style: italic; background-image: repeating-linear-gradient(135deg, rgba(var(--hatch-i), .2) 0 3px, transparent 3px 7px); }
+.trk .flap.old { opacity: .55; }
+:root { --hatch-i: 255, 255, 255; } :root.night { --hatch-i: 0, 0, 0; }
+.p2 .trip .trk small { display: block; margin-top: 8px; font-size: 15px; line-height: 1.3; color: var(--muted); }
+.p2 .trip.tracking .t1 { font-size: 13px; }
+.p2 .trip.tracking .t2 b, .p2 .trip.tracking .t2 small, .p2 .trip.tracking .t2 .sch { display: none; }
+.p2 .trip.tracking .t2 .rt { margin-left: 0; font: 400 15px/1.3 var(--f-body); color: var(--muted); }
+/* waiting: one slow, quiet pulsing dot (no alarm colour) */
+.pdot { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--ink); vertical-align: 1px; animation: pdot 2.4s ease-in-out infinite; }
+@keyframes pdot { 0%, 100% { opacity: .2; } 50% { opacity: .9; } }
+@media (prefers-reduced-motion: reduce) { .pdot { animation: none; opacity: .6; } }
+/* glowing page-1 ticket: label + stop, then its time; route as a small muted line */
+.ticket .body.trk .nx small { display: block; font: 700 12px/1 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.ticket .body.trk .nx span { display: block; margin-top: 3px; font: 700 22px/1.1 var(--f-head); overflow-wrap: anywhere; }
+.ticket .body.trk .when { margin-top: 4px; }
+.ticket .body.trk .when b.lv.dim { opacity: .55; }
+.ticket .body.trk .when s.was { margin-left: 8px; font: 400 14px var(--f-mono); color: var(--muted); text-decoration-thickness: 1.5px; }
+.ticket .body.trk .late.wt { font: 400 14px/1.3 var(--f-body); color: var(--muted); }
+.ticket .body.trk .from { margin-top: 4px; font-size: 14px; }
+/* ---------- Dec 9 trip page: loud vs. quiet (docs/research/2026-12-09-trip-page-mobile-holiday.md) ---------- */
+/* head: line-colour panel "Pink Line to The Loop" + the "?" button; date only on other days */
+.p2 .lhead { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; border-radius: var(--radius); background: var(--lc); color: var(--lt); }
+.p2 .lhead h1 { flex: 1; min-width: 0; margin: 0; font: 700 22px/1.15 var(--f-head); outline-offset: 4px; }
+.p2 .lhead h1:focus:not(:focus-visible) { outline: none; }
+.p2 .lhead .ln { white-space: nowrap; }
+.p2 .trip .t1:empty { display: none; }
+.p2 .trip .t1 { margin-top: 10px; font-size: 15px; color: var(--ink); }
+/* "Scheduled 3:06 pm" = the loud line when there's no bar (other days); on trip day the bar says it */
+.p2 .trip .t2 .lb { flex-basis: 100%; font: 700 13px/1 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.p2 .trip .t2 b { font-size: 40px; }
+.p2 .trip .t2 small { font-size: 18px; }
+.p2 .trip .t2 .rt { flex-basis: 100%; margin: 4px 0 0; font: 400 16px/1.3 var(--f-body); color: var(--muted); }
+.p2.barred .trip .t2 { display: none; }
+/* the bar is the one loud line: no stub word (screen readers still hear it), label small, station big, one tile */
+#tbar .stub.sr { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); }
+#tbar { min-height: 76px; border-top: 6px solid var(--lc); }
+#tbar .tx { padding: 10px 8px 10px 18px; }
+#tbar .hl { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 10px; row-gap: 0; }
+#tbar .hl .lb { grid-column: 1 / -1; font: 700 13px/1.2 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; opacity: .75; }
+#tbar .hl b { font: 700 26px/1.1 var(--f-head); overflow-wrap: anywhere; }
+#tbar .hl .flap { margin: 0; padding: 4px 8px; font: 700 20px/1.1 var(--f-mono); white-space: nowrap; }
+#tbar .tx > b { font: 700 21px/1.2 var(--f-head); }
+#tbar .tx small { font-size: 15px; }
+@media (max-width: 380px) { #tbar .hl b { font-size: 22px; } #tbar .hl .flap { font-size: 17px; } }
+/* map minutes: quiet (muted, regular, 14px+); the next stop dark */
+.chip[data-st="min"] b { background: var(--tk); color: var(--muted); font: 400 14px var(--f-mono); box-shadow: inset 4px 0 0 var(--lc); padding-left: 10px; }
+.chip[data-st="min"] span { font-weight: 400; color: var(--muted); }
+.chip.nx[data-st="min"] b { background: var(--ink); color: var(--bg); font-weight: 700; }
+.chip.nx[data-st="min"] span { font-weight: 700; color: var(--ink); }
+@media (min-width: 900px) { .chip[data-st="min"] b { font-size: 13px; } }
+/* train marker (Dec 9): the holiday bulb in the line colour. Lit: a warm slow glow (the only animation on the trip page).
+   Unlit (guess, last seen, paused, timetable): grey, no glow. Reduced motion: lit = steady glow. */
+#train svg.bulb { left: -20px; top: -29px; width: 40px; height: 52px; animation: none; filter: none; }
+#train .glo { fill: rgba(var(--glow), .9); filter: blur(5px); animation: bulbglow 2.6s ease-in-out infinite alternate; }
+@keyframes bulbglow { from { opacity: .35; } to { opacity: 1; } }
+#train .halo { fill: var(--bg); }
+#train .cap { fill: var(--ink); }
+#train .bd { fill: var(--lc); stroke: var(--ink); stroke-width: 1.8; stroke-linejoin: round; }
+#train .gl { fill: #fff; opacity: .8; }
+#train.guess .glo { display: none; }
+#train.guess .bd { fill: #A39A8A; }
+:root.night #train.guess .bd { fill: #5E5547; }
+#train.guess .gl { opacity: .35; }
+@media (prefers-reduced-motion: reduce) { #train .glo { animation: none; opacity: .8; } }
+.stops .lt { margin: 0 0 6px; font: 700 15px/1.3 var(--f-mono); }
+/* ---------- Dec 9 page-1 tickets: one height; bulb + label, then the time or the live line; stub = the verb ---------- */
+.p1 .list .ticket { min-height: 136px; }
+@media (min-width: 900px) { .p1 .list .ticket { min-height: 146px; } }
+.ticket .body { display: flex; flex-direction: column; justify-content: center; }
+.ticket .nx { display: flex; align-items: center; gap: 6px; min-height: 22px; }
+.ticket .nx small { font: 700 12px/1 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.ticket .tb svg { display: block; width: 18px; height: 24px; }
+.ticket .tb .glo { display: none; }
+.ticket .tb .halo { fill: none; }
+.ticket .tb .cap { fill: var(--ink); }
+.ticket .tb .bd { fill: #A39A8A; stroke: var(--ink); stroke-width: 1.8; stroke-linejoin: round; }
+:root.night .ticket .tb .bd { fill: #5E5547; }
+.ticket .tb .gl { fill: #fff; opacity: .4; }
+.ticket .tb.lit .bd { fill: var(--lc, #F9E300); }
+.ticket .tb.lit .gl { opacity: .85; }
+.ticket .tb.lit svg { filter: drop-shadow(0 0 4px rgba(var(--glow), .9)); }   /* lit but still: the ticket glow is the one animation */
+.ticket .when { margin-top: 2px; }
+.ticket .from { margin-top: 2px; font-size: 15px; }
+.ticket .from b { font: 700 20px/1.1 var(--f-head); color: var(--ink); }
+.ticket .lu { margin-top: 3px; font-size: 14px; color: var(--muted); }
+.ticket .body.trk .st { margin-top: 4px; font: 700 26px/1.05 var(--f-head); overflow-wrap: anywhere; }
+.ticket .body.trk .mn { margin-top: 4px; font: 700 20px/1.1 var(--f-mono); font-variant-numeric: tabular-nums; }
+.ticket .body.trk .mn.w { font: 400 15px/1.3 var(--f-body); color: var(--muted); }
+.ticket.tracking:not(.go) .body.trk .st { font: 400 17px/1.3 var(--f-body); }
+/* stub: the verb first, line name small and quiet */
+.stub .vb { padding: 0 6px; text-align: center; font: 700 15px/1.15 var(--f-head); }
+.stub .arw { width: 26px; height: 18px; margin: 6px 0; }
+.stub .ln { font: 700 11px/1 var(--f-mono); letter-spacing: .08em; opacity: .85; }
+/* desktop Blue/Pink (Dec 9): parts upright; Pink in one row, Blue as a U like the real map (west left, Loop right) */
+@media (min-width: 900px) {
+  .parts.d-row { flex-wrap: nowrap; gap: 20px; }
+  .parts.d-grid { display: grid; grid-template-areas: "a c" "b b"; column-gap: 20px; row-gap: 16px; align-items: start; }
+  .parts.d-grid .tile[style*="grid-area:c"] { align-self: center; }
+  .parts.d-grid .tile[style*="grid-area:b"] { justify-self: start; }   /* Forest Park part: full width under the O'Hare part and the Loop */
+}
+/* Dec 9 feedback: predicted times on the map are minutes everywhere; our own estimate hatched; next stop under 1 min = its name only */
+.chip[data-st="min"] b:empty { display: none; }
+.chip.est[data-st="min"] b { font-style: italic; background-image: repeating-linear-gradient(135deg, rgba(var(--hatch), .12) 0 3px, transparent 3px 7px); }
+/* Dec 9 feedback: the moving train is the loud thing: a bright warm-white bulb with a big warm glow (line colour as a thin ring),
+   lit the whole time the page follows a live train; status (late, no update) lives in the bar. */
+#train .bd { fill: #FFF6DC; }
+:root.night #train .bd { fill: #FFEDBE; }
+#train .halo { stroke: var(--lc); stroke-width: 2.2; }
+#train svg.bulb { left: -28px; top: -34px; width: 56px; height: 64px; overflow: visible; filter: drop-shadow(0 0 4px rgba(255, 200, 90, .9)); }
+#train .glo { fill: rgba(255, 190, 70, .9); filter: blur(5px); }
+:root.night #train .glo { fill: rgba(255, 236, 180, 1); }
+#train.guess svg.bulb { filter: none; }
+#train.guess .halo { stroke: none; }
+/* bar time: no box inside the box, just bigger type */
+#tbar .hl .flap { background: none; color: inherit; padding: 0; font-size: 30px; }
+@media (max-width: 380px) { #tbar .hl .flap { font-size: 26px; } }
+#tbar .hl .flap { grid-column: 1 / -1; justify-self: start; line-height: 1.1; margin-top: 2px; }   /* the time on its own line, big */
+.ticket .tb svg { width: 26px; height: 30px; margin: -3px -4px; }   /* bulb viewBox grew for the trip-page glow */
+#tbar .go { display: none; }   /* Dec 9 feedback: no arrow; the whole bar still scrolls to the train */

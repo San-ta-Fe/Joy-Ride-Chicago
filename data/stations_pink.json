@@ -1,9 +1,11 @@
 {
  "line": "pink",
  "note": "x,y = master map units (inset stations also have mx,my = their place on the main map). offsetMin = minutes from the first station, averaged from CTA Train Tracker predictions (Dec 4 2026, evening); see note_offsets. offsetOut (optional) = the same, measured on trains running toward the first station; a step toward station 0 uses it when both ends have it, else offsetMin. turnMin (optional, per station or for the whole line) = minutes the train needs there before it can start its next trip (the start of a trip after a late one is estimated from it). stretches = the map parts shown on page 2 (keep to 3 or fewer). mode: auto (times beside each stop; the part is turned and/or stretched to fit a phone; add \"rotate\": true/false to force), inset (zoomed Downtown, times beside stops), numbered (zoomed Loop, numbered stops with times listed below). prev = station before this one on a branch. links: extra track connections [station index, station index, minutes] (the Loop), used to find the quickest path.",
+ "desktop": "row",
  "stretches": [
   {
    "mode": "auto",
+   "desktopRotate": false,
    "stations": [
     0,
     13

@@ -131,6 +131,8 @@
   }
   const santaTag = L => L.length ? `<div class="santa" title="${esc(L.map(s => s.text).join('; '))}">${HAT}<b>${esc(S.str.santaShort || L[0].title)}</b><span>${esc(L[0].when)}${L.length > 1 ? ' +' + (L.length - 1) : ''}</span></div>` : '';
 
+  // the train bulb (trip page marker, page-1 tickets): glow, paper halo, socket, bulb, glint
+  const BULB = '<svg class="bulb" viewBox="-20 -10 40 46" aria-hidden="true"><circle class="glo" cx="0" cy="14" r="17"/><circle class="halo" cx="0" cy="13" r="10"/><rect class="cap" x="-3.5" y="-1" width="7" height="6" rx="1"/><path class="bd" d="M-6 5 C-8.5 12 -6 21 0 23.5 C6 21 8.5 12 6 5 Z"/><ellipse class="gl" cx="-2.2" cy="11" rx="1.5" ry="3"/></svg>';
   // sign-style arrow on the ticket stub: tap the ticket to see every stop
   const ARW = '<svg class="arw" width="34" height="24" viewBox="0 0 34 24" aria-hidden="true"><path d="M2 12h24M18 3l10 9-10 9" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="square" stroke-linejoin="miter"/></svg>';
 
@@ -145,27 +147,31 @@
     // time first (it is the start time, so the start station sits right under it), then "TO" like other tracking apps; the date is a small label
     const from = pk ? '' : run.from || (run._ct ? run._ct.info[run._ct.origin].name : '');
     let nStops = 0; if (!pk) try { const P = plan(run); if (P) nStops = P.CT.order.length; } catch (e) { /* no station data */ }
-    // glowing with word from CTA (Dec 8 feedback): the ticket leads with the next stop and its time, the route goes second;
-    // waiting: the first stop, ~estimate hatched (or the timetable dimmed), a slow pulsing dot and one short line
-    if (go && lv && lv.on && lv.nx) {
-      const s = S.str, sch = hm(run.depart), plan0 = (() => { try { const c = plan(run).CT; return c.times[c.order[lv.j || 0]]; } catch (e) { return sch; } })();
-      const at = lv.at != null ? lv.at : lv.start != null ? lv.start : null, late2 = at != null && Math.round(at) - Math.round(plan0) > 2, f = fmt(Math.round(late2 ? at : plan0)), f0 = fmt(Math.round(plan0));
-      const est2 = late2 && lv.est, dim = lv.wait && !late2 && lv.start == null;
-      const tt = lv.due ? `<b class="lv">${esc(s.due)}</b>` : `<b class="lv${est2 ? ' est' : ''}${dim ? ' dim' : ''}">${est2 ? '~' : ''}${f.t}</b><small>${f.ap}</small>${late2 ? `<s class="was">${f0.t}<span class="sr"> ${esc(s.scheduled)}</span></s>` : ''}`;
-      const line = lv.wait ? (lv.pr != null ? s.prevRunningShort.replace('{n}', Math.round(lv.pr)) : s.waitTrain) : lv.delay >= 5 ? s.aboutLate.replace('{n}', Math.round(lv.delay)) : '';
-      const lb = lv.wait || (lv.est && lv.j === 0) ? s.startsAt : lv.last ? s.lastStop : s.nextStop;
-      const inner2 = `<div class="body trk">${withDate ? `<div class="date">${esc(dayLabel(run.date))}</div>` : ''}<div class="nx"><small>${esc(lb)}</small><span>${esc(lv.nx)}</span></div>
-        <div class="when">${tt}<span class="tag run">${esc(s.onTheWay)}</span></div>${line ? `<div class="late${lv.wait ? ' wt' : ''}">${lv.wait ? '<i class="pdot" aria-hidden="true"></i>' : ''}${esc(line)}</div>` : ''}
-        <div class="from">${esc(t.t + ' ' + t.ap)} · ${esc(from ? shortN(run.line, from) + ' → ' : '')}${esc(run.toLabel || shortN(legs[legs.length - 1].line, dest))}</div></div>${santaTag(sa)}
-        <div class="stub${L2 ? ' two' : ''}" style="--lc:${L.color};--lt:${L.text}"><div class="ln">${esc(L.label)}</div>${ARW}${nStops ? `<div class="ns">${nStops} ${esc(s.stops)}</div>` : ''}${L2 ? `<div class="ln2" style="background:${L2.color};color:${L2.text}">+ ${esc(L2.label)}</div>` : ''}</div>`;
-      return `<a class="ticket go tracking${sa.length ? ' has-santa' : ''}" href="#run-${encodeURIComponent(run.id)}" aria-label="${esc(s.onTheWay + ', ' + lb + ' ' + lv.nx + ' ' + (lv.due ? s.due : (est2 ? 'about ' : '') + f.t + ' ' + f.ap) + (line ? ', ' + line : '') + '. ' + aria)}">${inner2}</a>`;
+    // Dec 9 tickets (docs/research/2026-12-09-trip-page-mobile-holiday.md): one height for all. Live (CTA follows the train): lit bulb,
+    // "Next stop", station, "in about 3 min"; the ticket glows, the bulb stays still. Stale: "Last seen near X, N min ago", bulb off, no glow.
+    // Not live: unlit bulb, "Scheduled", the time, the route, and "Lights up when it runs" (trips that can go live). Stub verb follows the state.
+    const s = S.str, nowM = pageMin(), stale = go && lv && lv.on && lv.nx && !lv.wait && lv.age > 120;
+    const live = go && lv && lv.on && lv.nx && !lv.wait && !stale, waitT = go && lv && lv.on && lv.nx && lv.wait;
+    const lateA = go && lv && lv.delay >= 5 ? s.runningLate.replace('{n}', Math.round(lv.delay)) : '';
+    const bulb = on => `<span class="tb${on ? ' lit' : ''}">${BULB}</span>`;
+    const stub = (verb) => `<div class="stub${L2 ? ' two' : ''}" style="--lc:${L.color};--lt:${L.text}">${verb ? `<div class="vb">${esc(verb)}</div>${ARW}` : ARW}<div class="ln">${esc(L.label)}</div>${L2 ? `<div class="ln2" style="background:${L2.color};color:${L2.text}">+ ${esc(L2.label)}</div>` : ''}${nStops ? `<div class="ns sr">${nStops} ${esc(s.stops)}</div>` : ''}</div>`;
+    const date = withDate ? `<div class="date">${esc(dayLabel(run.date))}</div>` : '';
+    const route = pk ? '' : `${esc(from ? shortN(run.line, from) + ' → ' : '')}${esc(run.toLabel || shortN(legs[legs.length - 1].line, dest))}`;
+    if (live || stale || waitT) {
+      let lb, st, tt, cls = '';
+      if (stale) { lb = ''; st = s.lastSeenNear.replace('{stop}', lv.nx).replace('{t}', Math.round(lv.age / 60) + ' min'); tt = ''; }
+      else if (waitT) { const st0 = lv.start != null && lv.start - hm(run.depart) > 2 ? lv.start : null; lb = s.startsAt; st = lv.nx; tt = st0 != null ? s.around.replace('{t}', fmt(st0).t + ' ' + fmt(st0).ap.toLowerCase()) : (lv.pr != null ? s.prevRunningShort.replace('{n}', Math.round(lv.pr)) : s.waitTrain); cls = ' w'; }
+      else { lb = lv.last ? s.lastStop : s.nextStop; st = lv.nx; const n = Math.round(lv.at - nowM); tt = lv.due || n < 1 ? '' : s.inAbout.replace('{n}', n); }
+      const inner = `<div class="body trk">${date}<div class="nx">${bulb(live)}<small>${esc(lb)}</small></div><div class="st">${esc(st)}</div>${tt ? `<div class="mn${cls}">${esc(tt)}</div>` : ''}${stale ? '' : `<span class="tag run sr">${esc(s.onTheWay)}</span>`}</div>${santaTag(sa)}${stub(stale ? s.stubPreview : s.stubTrack)}`;
+      return `<a class="ticket tracking${stale ? '' : ' go'}${sa.length ? ' has-santa' : ''}" style="--lc:${L.color}" data-late="${esc(lateA)}" href="#run-${encodeURIComponent(run.id)}" aria-label="${esc((stale ? '' : s.onTheWay + ', ') + [lb, st, tt].filter(Boolean).join(' ') + '. ' + aria)}">${inner}</a>`;
     }
-    const inner = `<div class="body">${withDate ? `<div class="date">${esc(dayLabel(run.date))}</div>` : ''}
-      <div class="when">${go && lv && lv.start != null && lv.start - hm(run.depart) > 2 ? `<b class="was"><s>${t.t}</s></b><b class="lv${lv.est ? ' est' : ''}">${lv.est ? '~' : ''}${fmt(lv.start).t}</b>` : `<b>${t.t}</b>`}<small>${t.ap}</small>${go ? `<span class="tag run">${esc(S.str.onTheWay)}</span>` : ''}</div>${from ? `<div class="from">${esc(S.str.from)} ${esc(shortN(run.line, from))}</div>` : ''}
-      ${go && lv && lv.delay >= 5 ? `<div class="late">${esc(S.str.aboutLate.replace('{n}', Math.round(lv.delay)))}</div>` : !go && ranN >= 5 ? `<div class="late">${esc(S.str.ranLate.replace('{n}', ranN))}</div>` : ''}<div class="dest"><small>${esc(pk ? S.str.parkedAt : S.str.to)}</small><span>${esc(run.toLabel || shortN(legs[legs.length - 1].line, dest))}</span></div></div>${santaTag(sa)}
-      ${past ? `<span class="stamp" aria-hidden="true">${esc(S.str.past)}</span>` : ''}
-      <div class="stub${L2 ? ' two' : ''}" style="--lc:${L.color};--lt:${L.text}"><div class="ln">${esc(L.label)}</div>${past ? '' : ARW}${nStops ? `<div class="ns">${nStops} ${esc(S.str.stops)}</div>` : ''}${L2 ? `<div class="ln2" style="background:${L2.color};color:${L2.text}">+ ${esc(L2.label)}</div>` : ''}</div>`;
-    return `<a class="ticket${past ? ' past' : ''}${go ? ' go' : ''}${sa.length ? ' has-santa' : ''}" href="#run-${encodeURIComponent(run.id)}" aria-label="${esc((go ? S.str.onTheWay + ', ' + (lv && lv.delay >= 5 ? S.str.aboutLate.replace('{n}', Math.round(lv.delay)) + ', ' : '') : '') + aria + (!go && ranN >= 5 ? ', ' + S.str.ranLate.replace('{n}', ranN) : '') + (past ? ', ' + S.str.past : ''))}">${inner}</a>`;
+    const lights = !past && !pk && canLive(run) && !go, lf = !go && !pk && S.ranDep && S.ranDep[run.id] != null ? fmt(Math.round(S.ranDep[run.id])) : null;
+    const inner = `<div class="body">${date}<div class="nx">${pk ? '' : bulb(false)}<small>${esc(pk ? s.parkedAt : lf ? s.leftAt : past ? s.past : s.scheduledAt)}</small></div>
+      <div class="when"><b>${(lf || t).t}</b><small>${(lf || t).ap.toLowerCase()}</small>${go ? `<span class="tag run">${esc(s.onTheWay)}</span>` : ''}</div>
+      <div class="from">${pk ? `<b>${esc(run.toLabel || dest)}</b>` : route}</div>
+      ${!go && ranN >= 5 ? `<div class="late">${esc(s.ranLate.replace('{n}', ranN))}</div>` : lights ? `<div class="lu">${esc(s.lightsUp)}</div>` : ''}</div>${santaTag(sa)}
+      ${past ? `<span class="stamp" aria-hidden="true">${esc(s.past)}</span>` : ''}${stub(past ? '' : go ? s.stubTrack : s.stubPreview)}`;
+    return `<a class="ticket${past ? ' past' : ''}${go ? ' go' : ''}${sa.length ? ' has-santa' : ''}" data-late="${esc(lateA)}" href="#run-${encodeURIComponent(run.id)}" aria-label="${esc((go ? s.onTheWay + ', ' : '') + aria + (!go && ranN >= 5 ? ', ' + s.ranLate.replace('{n}', ranN) : '') + (past ? ', ' + s.past : ''))}">${inner}</a>`;
   }
 
   // tickets grouped by day under a dashed day divider (like the "continues below" bars)
@@ -191,7 +197,7 @@
       <section class="list" aria-label="Trips">${days(up, false) || `<p class="note">${esc(S.str.empty)}</p>`}</section>
       ${past.length ? `<details class="earlier"><summary>${esc(S.str.earlier)} (${past.length})</summary><div class="list">${days(past, true)}</div></details>` : ''}
       <footer class="foot">${credits(S.str.credits)}<p>${esc(S.str.footer)}</p></footer></div>`;
-    $('#q').onclick = openHelp;
+    $('#q').onclick = openHelp; calm1();
     clearInterval(S.p1poll); S.lv = S.lv || {};
     p1Ran(up.filter(r => r.date === today && Live.ended(r)));
     const ed = $('details.earlier'); if (ed) ed.addEventListener('toggle', () => ed.open && p1Ran(past), { once: true });
@@ -221,7 +227,10 @@
       if (v) S.lv[r.id] = v; else delete S.lv[r.id];
       const a = $(`.list a[href="#run-${CSS.escape(encodeURIComponent(r.id))}"]`); if (a) a.outerHTML = ticket(r, false);
     }
+    calm1();
   }
+  // one moving thing per screen: the edge lights hold still while a ticket glows
+  const calm1 = () => document.documentElement.classList.toggle('calm', !!$('.list .ticket.go'));
 
   // how late a finished trip really ran: CTA's station passings for its run that day (/api/ran, or ?ran=<json> to test),
   // matched to the trip's stops in route order (longest in-order run, -5 … +180 min of the timetable), median of (passed − timetable)
@@ -325,8 +334,11 @@
   async function p1Ran(list) {
     for (const r of list) {
       if (S.lv && S.lv[r.id] && S.lv[r.id].on) continue;
-      const n = await ranLate(r); if (S.page !== 1) return; if (n == null || n < 5) continue;
-      (S.ranN = S.ranN || {})[r.id] = n;
+      const n = await ranLate(r); if (S.page !== 1) return;
+      const q = await ranSeq(r), f0 = q && q.all.find(x => x[0] === 0); if (S.page !== 1) return;
+      if (f0) (S.ranDep = S.ranDep || {})[r.id] = hm(r.depart) + f0[1];   // "Left 3:26 pm" on the ticket = the top of page 2
+      if (!f0 && (n == null || n < 5)) continue;
+      if (n >= 5) (S.ranN = S.ranN || {})[r.id] = n;
       const a = $(`a[href="#run-${CSS.escape(encodeURIComponent(r.id))}"]`); if (a) a.outerHTML = ticket(r, r.date < ymd(S.now));
     }
   }
@@ -417,11 +429,13 @@
 
   // ---------- page 2 ----------
   async function page2(id) {
-    S.page = 2; const via = S.via || 'direct'; S.via = null;
+    S.page = 2; const via = S.via || 'direct'; S.via = null; document.documentElement.classList.add('calm');
     const run = S.runs.find(r => r.id === id), s = S.str;
     const backBtn = `<button class="back" id="back"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(s.back)}</button>`;
-    // show the list directly (history.back is blocked in some embedded viewers), then mark the address
-    const bind = () => { $('#back').onclick = () => { S.lastRun = id; page1(); try { location.hash = 'trains'; } catch (e) { /* viewer may block */ } }; };
+    // show the list directly (history.back is blocked in some embedded viewers), then make the address match without adding a step
+    // (docs/research/2026-12-09-back-to-list.md): came from the list = undo that step; shared link = drop #run in place, so the phone's Back leaves
+    const bind = () => { $('#back').onclick = () => { S.lastRun = id; page1();
+      try { if (via === 'list' && history.length > 1) history.back(); else history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* viewer may block */ } }; };
     if (!run) { $('#app').innerHTML = `<div class="wrap">${backBtn}<p class="note">${esc(s.notFound)}</p></div>`; bind(); return; }
     const L = S.lines[run.line];
     try { await loadLines(run); } catch (e) { $('#app').innerHTML = `<div class="wrap">${backBtn}<p class="note">No map data for this line yet.</p></div>`; bind(); return; }
@@ -430,7 +444,9 @@
     document.documentElement.dataset.page = '2';
     const gut = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gutter')) || 20;
     const nParts = Math.max(...legs.map(g => (g.st.stretches || [1]).length));
-    const W = Math.round(Math.max(280, innerWidth >= 900 ? Math.min(420, (Math.min(innerWidth, 1160) - 2 * gut - 20 * (nParts - 1)) / nParts) : Math.min(innerWidth - 2 * gut, 520)));
+    // desktop (Dec 9): Blue and Pink (stations file "desktop": "grid" | "row") lay their parts out across the whole content width
+    const deskL = innerWidth >= 900 && legs.length === 1 && legs[0].st.desktop;
+    const W = Math.round(deskL ? Math.min(innerWidth, 1160) - 2 * gut : Math.max(280, innerWidth >= 900 ? Math.min(420, (Math.min(innerWidth, 1160) - 2 * gut - 20 * (nParts - 1)) / nParts) : Math.min(innerWidth - 2 * gut, 520)));
     document.documentElement.style.setProperty('--W', W + 'px');
     const listItems = CT.order.map(k => { const f = fmt(CT.times[k]), I = CT.info[k], sk = I.sk;
       return `<li data-i="${k}"${sk ? ` class="sk"${sk.note ? ` title="${esc(sk.note)}"` : ''}` : ''}><span>${esc(I.name)}</span><b>${sk ? esc(s.noStop) : f.t + ' ' + f.ap}</b></li>`; }).join('');
@@ -446,21 +462,24 @@
       blocks.push(`<div class="leg" style="--lc:${LL.color};--lt:${LL.text}">${tiles(g.run, g.st, g.T, W, g.base)}</div>`); up += S.lastD * g.T.order.length; });
     const maps = (up < 0 ? blocks.reverse() : blocks).join('');
     const tf = fmt(hm(run.depart)), tdest = run.toLabel || legsOf(run).slice(-1)[0].to, lg = legsOf(run), L2 = lg.length > 1 ? S.lines[lg[lg.length - 1].line] : null;
-    // compact head (no ticket): line label + date, then time and route, then one muted line with the notes, so the map shows without scrolling
-    const tripHead = `<div class="t1"><span class="lchip">${esc(L.label)}</span>${L2 ? `<span class="lchip" style="background:${L2.color};color:${L2.text}">${esc(L2.label)}</span>` : ''}<span class="dt">${esc(dayLabel(run.date))}</span>${past ? `<span class="pst">${esc(s.past)}</span>` : ''}</div>
-      <h1 class="t2" tabindex="-1"><b>${tf.t}</b><small>${tf.ap}</small><s class="sch" hidden></s><span class="rt">${run.parked ? esc(s.parkedAt.charAt(0) + s.parkedAt.slice(1).toLowerCase() + ' ' + tdest) : `${esc(run.from || CT.info[CT.origin].name)} → ${esc(tdest)}`}</span></h1>`;
+    // head (Dec 9): a line-colour panel "Pink Line to The Loop" (the "?" sits in the sticky top row beside Back); the date only when the trip isn't today (live means today);
+    // then "Scheduled 3:06 pm" (the loud line when there is no live bar: other days). On trip day the bottom bar is the one loud line.
+    const nm = x => x.label.charAt(0) + x.label.slice(1).toLowerCase(), today = run.date === ymd(S.now);
+    const tripHead = `<div class="lhead"><h1 class="t0" tabindex="-1"><span class="ln">${esc(nm(L))}${L2 ? ` + ${esc(nm(L2))}` : ''} ${esc(s.lineWord.charAt(0) + s.lineWord.slice(1).toLowerCase())}</span> ${esc(run.parked ? s.parkedAt.charAt(0) + s.parkedAt.slice(1).toLowerCase() : s.to.toLowerCase())} ${esc(tdest)}</h1></div>
+      <div class="t1">${today ? '' : `<span class="dt">${esc(dayLabel(run.date))}</span>`}${past ? `<span class="pst">${esc(s.past)}</span>` : ''}</div>
+      <div class="t2"><span class="lb">${esc(s.scheduledAt)}</span><b>${tf.t}</b><small>${tf.ap.toLowerCase()}</small><s class="sch" hidden></s>${run.parked ? '' : `<span class="rt">${esc(s.from)} ${esc(run.from || CT.info[CT.origin].name)}</span>`}</div>`;
     const sas = santa(run, CT), meta = [run.date <= ymd(S.now) || run.parked ? '' : `<span id="lnote">${esc(canLive(run) ? s.liveOn.replace('{d}', dayLabel(run.date)) : s.notLive)}</span>`, skNote,
       sas.map(x => `<span class="santa-t sr">${HAT}${esc(x.text)}</span>`).join(''), run.info ? `<span class="info">${esc(run.info)}</span>` : '',
       linked(run, 'prev')]
       .filter(Boolean).join('');
     document.documentElement.dataset.page = '2';
-    $('#app').innerHTML = `<div class="topbar">${backBtn}<span class="tb-t">${tf.t} ${tf.ap} · ${esc((run.parked ? s.parkedAt : s.to).toLowerCase())} ${esc(tdest)}</span></div>
+    $('#app').innerHTML = `<div class="topbar">${backBtn}<span class="tb-t">${esc(run.parked ? s.parkedAt.charAt(0) + s.parkedAt.slice(1).toLowerCase() : s.to.charAt(0) + s.to.slice(1).toLowerCase())} ${esc(tdest)}</span><button class="qbtn" id="q" aria-label="${esc(s.helpTitle)}">?</button></div>
       <div class="wrap p2${up < 0 ? ' up' : ''}" style="--lc:${L.color};--lt:${L.text}">
       <div class="side"><div class="trip hdr">${tripHead}</div><div class="meta">${meta}</div></div>
       <div class="tiles">${up < 0 ? linked(run, 'next') + maps : maps + linked(run, 'next')}
-      <details class="stops"><summary>${esc(s.asList)}</summary><ol>${listItems}</ol></details>
+      <details class="stops"><summary>${esc(s.asList)}</summary><p class="lt" hidden></p><ol>${listItems}</ol></details>
       <footer class="foot"><p>${esc(s.mapCredit)}</p>${s.dataCredit ? `<p>${esc(s.dataCredit)}</p>` : ''}<p>${esc(s.footer)}</p></footer></div></div>`;
-    bind(); scrollTo(0, 0); Track.view('trip'); Track.trip(run, via);
+    bind(); $('#q').onclick = openHelp; scrollTo(0, 0); Track.view('trip'); Track.trip(run, via);
     $('.stops').addEventListener('toggle', e => { if (e.target.open) Track.send({ e: 'list_open' }); });
     document.title = `${tf.t} ${tf.ap} ${L.label.charAt(0) + L.label.slice(1).toLowerCase()} ${(run.parked ? s.parkedAt : s.to).toLowerCase()} ${tdest} · ${s.shortName || s.appName}`;
     if (S.navigated) $('.p2 h1').focus({ preventScroll: true }); S.navigated = true;
@@ -472,22 +491,24 @@
     // past trip (an earlier day) only: say how late it really ran, and when it really left (CTA's passing at the first stop, else ~timetable + delay).
     // Today's trips leave this to the live bar: a late train can still be running after its timetable end.
     if (!run.parked && past) ranLate(run).then(async n => {
-      const m = metaEl; if (!(n >= 5 && m && m.isConnected)) return;
-      m.insertAdjacentHTML('afterbegin', `<span class="ran">${esc(s.ranLate.replace('{n}', n))}<small>${esc(s.ranNote)}</small></span>`);
-      const q = await ranSeq(run), f0 = q && q.all.find(x => x[0] === 0), t0 = CT.times[CT.origin];
-      if (S.page === 2 && S.cur && S.cur.run === run) hdrDep(t0, f0 ? t0 + f0[1] : t0 + n, !f0); });
+      const m = metaEl; if (!(m && m.isConnected)) return;
+      if (n >= 5) m.insertAdjacentHTML('afterbegin', `<span class="ran">${esc(s.ranLate.replace('{n}', n))}<small>${esc(s.ranNote)}</small></span>`);
+      const q = await ranSeq(run), f0 = q && q.all.find(x => x[0] === 0), t0 = CT.times[CT.origin];   // "Left 3:26 pm": CTA's passing at the first stop (same as the ticket)
+      if (S.page === 2 && S.cur && S.cur.run === run) { if (f0) hdrDep(t0, t0 + f0[1], false, true); else if (n >= 5) hdrDep(t0, t0 + n, true); } });
   }
 
   // trip header (Dec 8 feedback): the big time is when the train really left / leaves (CTA's, or our estimate hatched "~");
   // the timetable time small, faint and struck beside it; on time (late 2 min or less) = the timetable time alone
-  function hdrDep(t0, dep, isEst) {
+  // left: dep is when it really left (CTA's passing or times): "Left 3:26 pm" alone, the scheduled time no longer matters (Dec 9 feedback)
+  function hdrDep(t0, dep, isEst, left) {
     const h = $('.p2 .t2'); if (!h) return;
-    const late = dep != null && Math.round(dep) - Math.round(t0) > 2, key = late ? Math.round(dep) + (isEst ? '~' : '') : '';
+    left = !!left && dep != null && !isEst;
+    const late = dep != null && (left || Math.round(dep) - Math.round(t0) > 2), key = late ? Math.round(dep) + (isEst ? '~' : '') + (left ? 'L' : '') : '';
     if (h._dep === key) return; h._dep = key;
-    const f0 = fmt(Math.round(t0)), f = late ? fmt(Math.round(dep)) : f0, b = h.querySelector('b'), sc = h.querySelector('s.sch'), tb = $('.topbar .tb-t');
-    b.textContent = (late && isEst ? '~' : '') + f.t; b.classList.toggle('est', late && !!isEst); h.querySelector('small').textContent = f.ap;
-    sc.hidden = !late; sc.innerHTML = late ? `${f0.t} ${f0.ap}<span class="sr"> ${esc(S.str.scheduled)}</span>` : '';
-    if (tb) { if (tb._t == null) tb._t = tb.textContent; tb.textContent = late ? tb._t.replace(`${f0.t} ${f0.ap}`, `${isEst ? '~' : ''}${f.t} ${f.ap}`) : tb._t; }
+    const f0 = fmt(Math.round(t0)), f = late ? fmt(Math.round(dep)) : f0, b = h.querySelector('b'), sc = h.querySelector('s.sch');
+    h.querySelector('.lb').textContent = left ? S.str.leftAt : S.str.scheduledAt;
+    b.textContent = (late && isEst ? '~' : '') + f.t; b.classList.toggle('est', late && !!isEst); h.querySelector('small').textContent = f.ap.toLowerCase();
+    sc.hidden = !late || left; sc.innerHTML = late && !left ? `${f0.t} ${f0.ap}<span class="sr"> ${esc(S.str.scheduled)}</span>` : '';
   }
 
   // After render: measure real chip widths and keep every chip inside its tile.
@@ -511,27 +532,38 @@
 
   // Page 2 map: the route in a few parts (data: stretches). Each part keeps times right beside their stops.
   function tiles(run, st, T, W, base = 0) {
+    // desktop layouts (docs/research/2026-12-09-desktop-map-blue-pink.md): "row" = parts side by side (zoomed part ~20%);
+    // "grid" = Blue like the real map: O'Hare part top left, Forest Park part under it at the same scale, the Loop inset on the right
+    const desk = innerWidth >= 900 && (st.desktop === 'grid' || st.desktop === 'row') ? st.desktop : null, GAPX = 20;
+    const zW = desk ? Math.round(Math.max(250, W * (desk === 'grid' ? .24 : .2))) : W, aW = desk ? W - zW - GAPX : W;
     const sa = santa(S.cur.run, S.cur.CT), on = new Set([...T.order, ...(T.skip || [])]), img = `maps/map_${run.line}_${S.mode}.svg`, a0 = fmt(T.times[T.origin]).ap;
     // One direction for the whole route: upright parts fix it (north stays up); turned parts turn left or right to match.
     const G = (st.stretches || [{ mode: 'auto', stations: [0, st.stations.length - 1] }]).map(g => {
       const full = st.stations.slice(g.stations[0], g.stations[1] + 1), zoom = g.mode === 'inset' || g.mode === 'numbered';
       const X = p => zoom ? p.x : p.mx ?? p.x, Y = p => zoom ? p.y : p.my ?? p.y, xs = full.map(X), ys = full.map(Y);
-      const rot = !zoom && (g.rotate ?? ((Math.max(...xs) - Math.min(...xs)) > (Math.max(...ys) - Math.min(...ys)) * 1.3 && full.length > 4));
+      const rot = !zoom && !(desk && g.desktopRotate === false) && (g.rotate ?? ((Math.max(...xs) - Math.min(...xs)) > (Math.max(...ys) - Math.min(...ys)) * 1.3 && full.length > 4));
       const f = full[0], l = full[full.length - 1];
       return { g, rot, n: full.length, dy: Math.sign(Y(l) - Y(f)), dx: Math.sign(X(l) - X(f)), fixed: !rot && g.mode !== 'numbered' };
     });
     let vote = 0; G.forEach(p => { if (p.fixed) vote += p.dy * p.n; });
     const D = vote < 0 ? -1 : 1;   // +1: route order runs down the page, -1: up
     S.lastD = D;
-    const parts = G.map(({ g, rot, dx }) => {
+    const P = G.map(({ g }) => {
       const idx = []; for (let i = g.stations[0]; i <= g.stations[1]; i++) if (on.has(i)) idx.push(i);
-      if (!idx.length) return null;
       const ok = i => T.order.includes(i) ? T.order.indexOf(i) : T.skipPos[i];
       if (g.mode === 'numbered') idx.sort((x, y) => ok(x) - ok(y));
-      const pts = idx.map(i => { const p = st.stations[i]; const sw = sa.find(x => x.at === p.name && x.range); return { i, sk: !!skipRule(run, p.name) || (T.skip || []).includes(i), name: p.shortName || p.name, sw: sw ? sw.range : '', xl: sw ? (sw.range.length + 7) * 7.5 + 10 : 0, x: p.x, y: p.y, mx: p.mx ?? p.x, my: p.my ?? p.y }; });
-      return g.mode === 'inset' || g.mode === 'numbered' ? zoomed(g.mode, pts, W, D * (T.reversed ? -1 : 1) < 0) : part(pts, W, rot, rot && dx !== D);
+      return idx.map(i => { const p = st.stations[i]; const sw = sa.find(x => x.at === p.name && x.range); return { i, sk: !!skipRule(run, p.name) || (T.skip || []).includes(i), name: p.shortName || p.name, sw: sw ? sw.range : '', xl: sw ? (sw.range.length + 7) * 7.5 + 10 : 0, x: p.x, y: p.y, mx: p.mx ?? p.x, my: p.my ?? p.y }; });
+    });
+    // grid: both upright parts share one scale and one west-east range, so they line up like the real map
+    let sh = null; if (desk === 'grid' && false) {   // Dec 9 feedback: the Forest Park part now spans the full width (own scale) const all = G.flatMap((p, k) => p.g.mode === 'auto' && !p.rot ? P[k] : []);
+      if (all.length) { const us = all.map(p => p.mx), cw = Math.max(...all.map(p => est(p.name, p.sk) + (p.xl || 0))), minU = Math.min(...us), rw = Math.max(Math.max(...us) - minU, 1);
+        sh = { minU, rw, cw, su: Math.min(Math.max(aW - 22 - cw - 24, 40) / rw, 1.5) }; } }
+    const parts = G.map(({ g, rot, dx }, k) => { const pts = P[k]; if (!pts.length) return null;
+      const zoom = g.mode === 'inset' || g.mode === 'numbered', Wk = desk ? (zoom ? zW : desk === 'grid' && k > 0 ? W : aW) : W;
+      const t = zoom ? zoomed(g.mode, pts, Wk, D * (T.reversed ? -1 : 1) < 0) : part(pts, Wk, rot, rot && dx !== D, !rot && sh ? sh : null, desk === 'grid' && k > 0 ? 4 : 1.5);   // full-width part may stretch further
+      t.w = Wk; t.area = desk === 'grid' ? (zoom ? 'c' : k === 0 ? 'a' : 'b') : ''; return t;
     }).filter(Boolean);
-    if (D < 0) parts.reverse();
+    if (D < 0 && !desk) parts.reverse();   // desktop layouts keep map positions (west left, the Loop right)
     const chip = c => { const f = fmt(T.times[c.p.i]);
       if (c.p.sk) return `<div class="chip sk${c.cls ? ' ' + c.cls : ''}" data-i="${base + c.p.i}" style="left:${c.left.toFixed(1)}px;top:${c.top.toFixed(1)}px">${c.num ? `<i class="nb">${c.num}</i>` : ''}<b>${esc(S.str.noStop)}</b><span>${esc(c.p.name)}</span></div>`;
       return `<div class="chip${c.cls ? ' ' + c.cls : ''}${c.p.sw ? ' hs' : ''}${!base && c.p.i === T.origin ? ' o' : ''}" data-i="${base + c.p.i}" data-plan="${f.t} ${f.ap}" style="left:${c.left.toFixed(1)}px;top:${c.top.toFixed(1)}px">${c.num ? `<i class="nb">${c.num}</i>` : ''}<b>${f.t}${f.ap !== a0 ? `<small>${f.ap}</small>` : ''}</b><span>${sa.some(x => x.at === st.stations[c.p.i].name) ? HAT : ''}${esc(c.p.name)}</span>${c.p.sw ? `<em class="sw">${esc(S.str.santaShort || 'Santa')} ${esc(c.p.sw)}</em>` : ''}</div>`; };
@@ -547,14 +579,14 @@
         L.map(pts => `<polyline points="${pts.map(q => q.join(',')).join(' ')}"/>`).join('') +
         used.map(g => t.zoom ? g.i : g.m).filter(Boolean).map(pts => { const P = pts.map(q => q.join(',')).join(' '); return `<polyline class="oe" points="${P}"/><polyline class="on" points="${P}"/>`; }).join('') + '</svg>'; };
     const t0 = S.tn; S.tn += parts.length; parts.forEach((t, k) => t.chips.forEach(c => { S.pos[base + c.p.i] = { t: t0 + k, x: c.sx, y: c.sy }; }));
-    const html = parts.map((t, k) => `<div class="tile" data-t="${t0 + k}" style="height:${t.h.toFixed(0)}px" aria-hidden="true">
+    const html = parts.map((t, k) => `<div class="tile" data-t="${t0 + k}" style="height:${t.h.toFixed(0)}px${desk ? `;width:${t.w}px${t.area ? ';grid-area:' + t.area : ''}` : ''}" aria-hidden="true">
       <img alt="" src="${img}" style="${t.img}">${skt(t)}
       ${t.tag ? `<div class="zoom">${t.tag}</div>` : ''}
       ${t.listTop ? `<div class="lbg" style="top:${t.listTop.toFixed(0)}px"></div>` : ''}
-      ${t.lines ? `<svg class="ldr" width="${W}" height="${t.h.toFixed(0)}">${t.lines}</svg>` : ''}
+      ${t.lines ? `<svg class="ldr" width="${t.w || W}" height="${t.h.toFixed(0)}">${t.lines}</svg>` : ''}
       ${t.chips.map(c => (c.dot ? `<i class="dot${!base && c.p.i === T.origin ? ' o' : ''}${c.p.sk ? ' sk' : ''}" style="left:${c.sx.toFixed(1)}px;top:${c.sy.toFixed(1)}px"></i>` : '') +
         (c.badge ? `<i class="nb map${c.p.sk ? ' sk' : ''}" style="left:${c.sx.toFixed(1)}px;top:${c.sy.toFixed(1)}px">${c.num}</i>` : '') + chip(c)).join('')}</div>`);
-    return `<div class="sr">Map of the route. The same stops and times are in the list below.</div><div class="parts">` +
+    return `<div class="sr">Map of the route. The same stops and times are in the list below.</div><div class="parts${desk ? ' d-' + desk : ''}"${desk === 'grid' ? ` style="grid-template-columns:${aW}px ${zW}px"` : ''}>` +
       html.join(`<div class="bar" aria-hidden="true">${esc(S.str.continues)}</div>`) + '</div>';
   }
 
@@ -574,13 +606,13 @@
 
   // One part of the route. Turned 90 degrees when it is wide (north then points right), stretched lengthwise
   // when stops are close, then each time is put beside its stop (right, else left, else just below with a short line).
-  function part(pts, W, rot, ccw) {
+  function part(pts, W, rot, ccw, sh, cap = 1.5) {   // sh: {su, minU, rw, cw} shared with another part (desktop grid), else its own
     // turned clockwise: north points right; counterclockwise: north points left
     pts.forEach(p => { p.u = !rot ? p.mx : ccw ? p.my : -p.my; p.v = !rot ? p.my : ccw ? -p.mx : p.mx; });
-    const us = pts.map(p => p.u), vs = pts.map(p => p.v), minU = Math.min(...us), minV = Math.min(...vs);
-    const rw = Math.max(Math.max(...us) - minU, 1), rh = Math.max(Math.max(...vs) - minV, 1);
-    const cw = Math.max(...pts.map(p => est(p.name, p.sk))), ML = 22, MR = cw + 24;
-    const su = Math.min(Math.max(W - ML - MR, 40) / rw, 1.5);
+    const us = pts.map(p => p.u), vs = pts.map(p => p.v), minU = sh ? sh.minU : Math.min(...us), minV = Math.min(...vs);
+    const rw = sh ? sh.rw : Math.max(Math.max(...us) - minU, 1), rh = Math.max(Math.max(...vs) - minV, 1);
+    const cw = sh ? sh.cw : Math.max(...pts.map(p => est(p.name, p.sk))), ML = 22, MR = cw + 24;
+    const su = sh ? sh.su : Math.min(Math.max(W - ML - MR, 40) / rw, cap);
     // stretch lengthwise so stops that sit one above the other get a chip's height of room
     const byV = [...pts].sort((a, b) => a.v - b.v); let need = 0;
     for (let k = 1; k < byV.length; k++) { const dv = byV[k].v - byV[k - 1].v, du = Math.abs(byV[k].u - byV[k - 1].u) * su;
@@ -614,7 +646,7 @@
   const Live = (() => {
     const RT = { red: 'Red', blue: 'Blue', brown: 'Brn', green: 'G', orange: 'Org', purple: 'P', pink: 'Pink', yellow: 'Y' };
     const STALE = 120, GIVEUP = 900, WAITMAX = 25, WAITPREV = 15, PREVMAX = 90, WAITLONG = 180, LATE = 2, POLL = 30000;   // WAITLONG: keep waiting while CTA says not in service yet
-    let rej = 'none', seenT, R, T, fix, lastDelay, est = null, lastWhy = null, arrived, everLive, timer, poll, lastSeg = -1, kindWas;
+    let lastProg = 0, rej = 'none', seenT, R, T, fix, lastDelay, est = null, lastWhy = null, arrived, everLive, timer, poll, lastSeg = -1, kindWas;
     // pass: last stop CTA recorded the train passing (page opened mid-trip with no usable answer) {j, t}; endJ: trip over but its last stop
     // never confirmed -> index of the last stop it was seen at (null = reached the end); net: the phone has no connection; layover: CTA
     // says not in service but the train passed a station in the last 30 min
@@ -660,7 +692,7 @@
       // nx/at: the stop the train comes to next and when (the glowing ticket leads with it); guessed along the timetable + delay when CTA doesn't list it
       const O = t.order, nm = j => t.info[O[j]].short, along = dl => { const j = O.findIndex(i => t.times[i] + dl > m); return j < 0 ? null : { nx: nm(j), j, at: Math.round(t.times[O[j]] + dl), last: j === O.length - 1 }; };
       if (d.fix && d.fix.sch) return { on: true, delay: Math.round(d.fix.delay || 0), start: Math.round(timeline(d.fix)[0]), nx: nm(0), j: 0, at: Math.round(timeline(d.fix)[0]), wait: true };
-      if (d.fix) return { on: true, delay: Math.round(d.fix.delay || 0), start: Math.round(timeline(d.fix)[0]), nx: nm(d.fix.k), j: d.fix.k, at: Math.round(d.fix.eta[0].t), due: !!d.fix.app, last: d.fix.k === O.length - 1 };
+      if (d.fix) return { on: true, delay: Math.round(d.fix.delay || 0), start: Math.round(timeline(d.fix)[0]), nx: nm(d.fix.k), j: d.fix.k, at: Math.round(d.fix.eta[0].t), due: !!d.fix.app, last: d.fix.k === O.length - 1, age: Math.round(s ? s.ageSec : 0) };
       if (d.why === 'est') return { on: true, delay: Math.round(d.delay || 0), start: Math.round(t.times[t.origin] + (d.delay || 0)), est: true, ...along(d.delay || 0) };
       if (d.why === 'early') return { on: true, delay: null, nx: nm(0), j: 0, wait: true };          // CTA's times: not at our first stop yet, coming late
       if (d.why === 'handoff' || d.why === 'later') return { on: false };
@@ -830,11 +862,11 @@
         kind = age > (kindWas === 'live' ? STALE + 60 : STALE) ? 'stale' : 'live';   // CTA often goes exactly 90 s between updates (Dec 4-6 data) lastDelay = fix.delay;   // once live, ride out one late answer (no LIVE/LAST SEEN flicker)
         if (kind === 'live') { seg = Math.max(fix.k - 1, 0); prog = fix.k === 0 ? 0 : Math.min(Math.max((m - tl[seg]) / Math.max(tl[fix.k] - tl[seg], .1), 0), .95); }
         else [seg, prog] = place(tl, m);                                    // no fresh data: follow CTA's last predicted times
-        if (seg < lastSeg && lastSeg - seg < 2) { seg = lastSeg; prog = 0; }
+        if (seg < lastSeg && lastSeg - seg < 2) { seg = lastSeg; prog = lastProg; } else if (seg === lastSeg && prog < lastProg) prog = lastProg;   // never backward: hold it
       } else if (hasLive() && !everLive && est == null && m >= P0 && (m < P0 + waitFor() + (fix && fix.sch ? Math.max(fix.delay, 0) : 0) || (prev && prev.running))) {   // the previous trip still running: never give up
         kind = 'wait'; seg = 0; prog = 0;                                   // should have left; hold at the first stop until live data comes
       } else { kind = 'plan'; [seg, prog] = place(O.map(i => T.times[i] + (est ?? lastDelay ?? 0)), m); }
-      lastSeg = seg;
+      lastSeg = seg; lastProg = prog || 0;
       return { seg, prog, kind, age, today, delay: kind === 'plan' ? (est ?? lastDelay) || 0 : fix ? fix.delay : 0 };
     }
 
@@ -842,6 +874,14 @@
     function toTrain(smooth) { if (!S.tr || !$('#train')) return; const top = S.tr.tile.getBoundingClientRect().top + S.tr.y;
       scrollTo({ top: scrollY + top - innerHeight * .45, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' }); }
     const ctaSmall = () => { const u = ctaUrl(R); return u ? `<small><a href="${esc(u)}" target="_blank" rel="noopener">${esc(S.str.ctaCheck)}</a></small>` : ''; };
+    // minutes to stop j from the train's position (smoothed CTA times in mt); loud = "in about 3 min"
+    let mt = null, shaky = false, held = {}, still = null;
+    const LOST = 300;   // s without word: map minutes go, CTA link shows (stale starts at STALE)
+    const minTxt = (j, loud, chip) => { const n = Math.round(mt[j] - minOf(now())); if (n < 1) return '';   // under a minute: no "Arriving" (Dec 9 feedback), the stop name alone; the bulb shows it's there
+      return shaky ? (loud ? S.str.inRange : S.str.minRange).replace('{a}', n).replace('{b}', n + 3) : (loud ? S.str.inAbout : S.str.minN).replace('{n}', n); };
+    // standing still at a stop mid-route (CTA says due there, answer after answer, for 2+ min): "Train is stopped at Belmont"; minutes may rise then
+    const stoppedLong = () => !!(still && fix && still.k === fix.k && minOf(now()) - still.since >= 2);
+    const stoppedNow = () => stoppedLong() && fix.k > 0 && fix.k < T.order.length - 1;
     const ago = s => s < 60 ? `${Math.max(1, Math.round(s / 10) * 10)} s` : `${Math.round(s / 60)} min`;
     function paint() {
       if (S.page !== 2) return stop();
@@ -861,18 +901,32 @@
       if (!lv && V.kind === 'plan' && est != null && V.delay > LATE) gs = est;
       else if (!lv && (V.kind === 'wait' || (V.kind === 'plan' && !everLive && !pass)) && prev && prev.exp > LATE) gs = prev.exp;
       const dim = V.kind === 'stale' || (V.kind === 'live' && V.age > OLD);
-      const cell = (j, t0, b0, full) => {   // [state, html] for stop j: b0 = its timetable html
+      const cell = (j, t0, b0, full, behind) => {   // [state, html] for stop j: b0 = its timetable html; behind: recedes like passed
         const tt = x => { const f = fmt(Math.round(x)); return full ? f.t + ' ' + f.ap : f.t; };
+        if (behind) return ['past', b0];
         // passed: one muted time, CTA's recorded passing if any, else the timetable (no strike, no stamp: it recedes)
-        if (j <= gone) return ['past', `${seen[j] != null ? `<i class="lv">${tt(seen[j])}</i>` : b0}<i class="sr"> ${esc(S.str.stopPassed || 'passed')}</i>`];
+        const act = seen[j] != null ? seen[j] : lv ? lv[j] : null;   // Dec 9 feedback: once it ran, the scheduled time doesn't matter
+        if (j <= gone) return ['past', `${act != null ? `<i class="lv">${tt(act)}</i>` : b0}<i class="sr"> ${esc(S.str.stopPassed || 'passed')}</i>`];
         if (lv && Math.round(lv[j]) - Math.round(t0) > LATE) return ['live', `<s>${b0}</s><i class="lv">${tt(lv[j])}</i>`];
         if (gs != null && !lv && t0 + gs >= mNow) return ['est', `<s>${b0}</s><i class="lv">~${tt(t0 + gs)}</i>`];
         return ['plan', b0]; };
+      // map minutes (Dec 9): while CTA follows the train, every upcoming stop shows minutes from its position ("3 min", a range when shaky),
+      // the next stop dark; smoothed so they only count down while it moves. Lost (5+ min without word) or no live data: timetable clock times.
+      const lost = V.kind === 'stale' && V.age > LOST;
+      mt = null; if (lv && gone >= -1 && (V.kind === 'live' || V.kind === 'stale')) { const still2 = stoppedLong(); mt = lv.map((t, j) => { const h = held[j]; if (h != null && t > h && !still2) return h; held[j] = t; return t; }); }
+      shaky = V.age > OLD || !!(fix && fix.dly);
+      // the next stop: CTA's while live; once stale, the first stop CTA's last times still put ahead (the ones before it recede like passed)
+      let nxj = mt ? (V.kind === 'live' ? fix.k : mt.findIndex((t, j) => j >= fix.k && t > mNow)) : -1; if (mt && nxj < 0) nxj = L;
       let moved = false;
       document.querySelectorAll('.chip[data-plan]').forEach(c => { const i = +c.dataset.i, t = T.times[i], el = c.querySelector('b'); if (t == null || !el || jx[i] == null) return;
         if (c._b0 == null) c._b0 = el.innerHTML;
-        const [st, h] = cell(jx[i], t, c._b0), key = st + h + dim; if (c._v === key) return;
-        c._v = key; c.dataset.st = st; c.classList.toggle('est', st === 'est'); c.classList.toggle('old', dim && st === 'live'); el.innerHTML = h; moved = true; });
+        const j = jx[i], mins = mt && !lost && j >= nxj, nx = mins && j === nxj;
+        let [st, h] = mins ? ['live', esc(minTxt(j, false, true) || (j === nxj ? '' : S.str.minN.replace('{n}', 1)))] : cell(j, t, c._b0, false, mt && !lost && j < nxj && j > gone);
+        if (!mins && (st === 'live' || st === 'est')) { const x = st === 'live' ? lv[j] : t + gs, n = Math.round(x - mNow);   // predicted clock time -> minutes, same short label
+          const f = fmt(Math.round(x)); h = n < 1 ? '' : `<i class="lv">${esc(n <= 60 ? S.str.minN.replace('{n}', n) : (st === 'est' ? '~' : '') + f.t)}</i>`; }   // one short label: minutes within the hour, else one clock time
+        else if (mins) h = h ? `<i class="lv">${h}</i>` : '';
+        const key = st + h + dim + nx; if (c._v === key) return;
+        c._v = key; c.dataset.st = mins || st === 'live' || st === 'est' ? 'min' : st; c.classList.toggle('nx', !!nx); c.classList.toggle('est', st === 'est'); c.classList.toggle('old', false); el.innerHTML = h; moved = true; });
       document.querySelectorAll('.stops li[data-i]').forEach(li => { const i = +li.dataset.i, t = T.times[i], el = li.querySelector('b'); if (t == null || !el || jx[i] == null || li.classList.contains('sk')) return;
         if (li._b0 == null) li._b0 = el.innerHTML;
         const [st, h] = cell(jx[i], t, li._b0, true), key = st + h; if (li._v === key) return;
@@ -880,8 +934,8 @@
       if (moved) fitChips();
       if (V.today) {  // header departure (trip day; past trips: page2 from passings): CTA's passing at the first stop, else CTA's times (live, or not left yet), else our estimate
         const t0 = T.times[O[0]], ed = est ?? (V.kind === 'arrived' ? lastDelay : null);
-        if (seen[0] != null) hdrDep(t0, seen[0]);
-        else if (fix && !fix.sch && everLive) hdrDep(t0, timeline(fix)[0]);
+        if (seen[0] != null) hdrDep(t0, seen[0], false, true);
+        else if (fix && !fix.sch && everLive) hdrDep(t0, timeline(fix)[0], false, true);
         else if (V.kind === 'wait' && fix && fix.sch) hdrDep(t0, fix.eta[0].t - (T.times[O[fix.k]] - t0));
         else if (gs != null) hdrDep(t0, t0 + gs, true);
         else if (ed != null && ed > LATE) hdrDep(t0, t0 + ed, true);
@@ -893,79 +947,64 @@
       let t = a.t, x, y;
       if (a.t === b.t) { x = a.x + (b.x - a.x) * V.prog; y = a.y + (b.y - a.y) * V.prog; }
       else if (V.prog < .5) { x = a.x; y = a.y; } else { t = b.t; x = b.x; y = b.y; }
-      const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI, tile = $(`.tile[data-t="${t}"]`);
+      const tile = $(`.tile[data-t="${t}"]`);
       if (!tr) { tr = document.createElement('div'); tr.id = 'train'; tr.innerHTML = TRAIN; }
       const sw = kindWas && kindWas !== V.kind; kindWas = V.kind;
-      tr.className = (sw ? 'glide' : '') + (!paused && V.kind === 'live' || (V.kind === 'arrived' && everLive) ? '' : ' guess');   // seen: headlight on; guessed / stale: faded, headlight off
+      tr.className = (sw ? 'glide' : '') + (V.kind === 'live' || everLive ? '' : ' guess');   // Dec 9 feedback: once seen live the bulb stays lit (stale, paused too); the bar says what's wrong
       if (tr.parentNode !== tile) { tr.classList.add('jump'); tile.appendChild(tr); tr.offsetWidth; }   // first placement / new map part: no slide
       tr.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
-      tr.querySelector('svg').style.transform = `rotate(${ang.toFixed(0)}deg)`;
       S.tr = { tile, y };
       requestAnimationFrame(() => tr.classList.remove('jump'));
-      // status banner: one dark panel, the stub word says what kind of information it is
+      // the loud line (Dec 9): one plain status, label · station · one tile. Live: minutes from the train's position ("in about 3 min", a range
+      // when the data is shaky, "Arriving" under 1 min); no late line, no app words (the stub word stays for screen readers only).
       if (!bar) { bar = document.createElement('div'); bar.id = 'tbar';
-        bar.innerHTML = `<span class="stub"></span><span class="tx"></span><button type="button" class="go" aria-label="${esc(s.showTrain || 'Show train')}">›</button><span class="sr" role="status"></span>`;
+        bar.innerHTML = `<span class="stub sr"></span><span class="tx"></span><button type="button" class="go" aria-label="${esc(s.showTrain || 'Show train')}">›</button><span class="sr" role="status"></span>`;
         bar.onclick = e => { if (e.target.closest('a')) return; Track.send({ e: 'banner_tap', mode: { plan: 'timetable', wait: 'timetable', live: 'live', stale: 'last_seen', arrived: 'live' }[kindWas] || 'timetable' }); toTrain(true); }; document.body.appendChild(bar); }
+      const p2el = $('.p2'); if (p2el) p2el.classList.toggle('barred', V.kind !== 'arrived');   // over: "Left 3:26 pm" shows again at the top   // the bar is the loud line: the header's "Scheduled" line steps back
       const LC = S.lines[T.info[O[V.seg + 1] ?? O[V.seg]].line]; bar.style.setProperty('--lc', LC.color); bar.style.setProperty('--lt', LC.text);
       const stopName = i => T.info[i].short, O2 = T.order, dest = stopName(O2[O2.length - 1]);
-      const late = V.delay >= LATE ? s.aboutLate.replace('{n}', V.delay) : s.onTime, hm2 = x => { const f = fmt(Math.round(x)); return f.t + ' ' + f.ap; };
-      // live ticket headline: label · station · time tile, then one small line (delay · data age, or why we wait). Station from CTA's
-      // soonest matched stop, never a direction (Pink turns around in the Loop). Tile: live time solid, ~~timetable~~ beside it when 2+ min late;
-      // our own estimate hatched "~"; Due when CTA says it's approaching; dimmed when old.
-      const tm = (sch, x, o = {}) => { const a = fmt(Math.round(sch)).t, late2 = x != null && Math.round(x) - Math.round(sch) > LATE;
-        const v = o.due ? esc(s.due) : late2 ? `<s>${a}<span class="sr"> ${esc(s.scheduled)}</span></s> ${o.est ? '~' : ''}${fmt(Math.round(x)).t}` : a;
-        return `<i class="flap${o.est && late2 ? ' est' : ''}${o.old ? ' old' : ''}">${v}</i>`; };
-      // the train standing at our first stop (see refresh): "At <stop> · Leaving soon" instead of CTA's time slipping a minute at a time
-      const atFirst = () => !!(fix && !fix.sch && fix.k === 0 && stand && stand.k === 0 && stand.n >= 2), soon = old => `<i class="flap${old ? ' old' : ''}">${esc(s.leavingSoon)}</i>`;
+      const late = V.delay >= LATE ? s.aboutLate.replace('{n}', V.delay) : '', hm2 = x => { const f = fmt(Math.round(x)); return f.t + ' ' + f.ap; };
+      const ap = x => { const f = fmt(Math.round(x)); return f.t + ' ' + f.ap.toLowerCase(); };
+      const flap = (v, o = {}) => `<i class="flap${o.old ? ' old' : ''}${o.est ? ' est' : ''}">${esc(v)}</i>`;
+      const atFirst = () => !!(fix && !fix.sch && fix.k === 0 && stand && stand.k === 0 && stand.n >= 2), soon = old => flap(s.leavingSoon, { old });
       const head = (label, stop, t) => `<span class="hl"><span class="lb">${esc(label)}</span> <b>${esc(stop)}</b> ${t}</span>`;
       const sm = parts => { const p = parts.filter(Boolean); return p.length ? `<small>${p.map(esc).join(' · ')}</small>` : ''; };
       const prevTxt = () => prev && (prev.running || prev.exp > LATE) ? (prev.running ? s.prevRunning.replace('{n}', prev.late) : s.prevLate.replace('{n}', prev.late)) : '';
       const t0 = T.times[O[0]], startEst = prev && prev.exp > LATE ? t0 + prev.exp : null;
+      const startTile = x => x != null && Math.round(x) - Math.round(t0) > LATE ? flap(s.around.replace('{t}', ap(x)), { est: true }) : flap(ap(t0));
       let stub, txt;
       if (V.kind === 'plan') { stub = s.stubTimetable;
         const m = minOf(now()), t1 = T.times[O[O.length - 1]], left = t0 - m > 60 ? s.leavesAtS.replace('{t}', hm2(t0)) : s.leavesInS.replace('{n}', Math.ceil(t0 - m));
-        txt = pass ? `<b>${esc(s.passedAt.replace('{stop}', stopName(O[pass.j])).replace('{t}', hm2(pass.t)))}</b><small>${esc(V.delay >= LATE ? late + ' · ' + s.estTimes : s.estTimes)}</small>${ctaSmall()}`   // CTA saw it pass our stops
+        txt = pass ? `<b>${esc(s.passedAt.replace('{stop}', stopName(O[pass.j])).replace('{t}', hm2(pass.t)))}</b>${late ? `<small>${esc(late)}</small>` : ''}${ctaSmall()}`   // CTA saw it pass our stops
           : !everLive && hasLive() && (m >= t0 + WAITLONG || (est == null && m >= t0 && prevOf(R))) && s.notTracked ? `<b>${esc(s.notTracked)}</b>`   // waited 3 h (or 15 min + the previous trip's delay) with no word: say nothing about the train
-          : everLive ? `<b>${esc(net ? s.noConn : s.liveLost)}</b>${V.delay >= LATE ? `<small>${esc(late)}</small>` : ''}${net ? '' : ctaSmall()}`
-          : m < t0 && hasLive() ? head(s.startsAt, stopName(O[0]), tm(t0, startEst, { est: true })) + sm([left, prevTxt() || s.goesLive])   // before departure
+          : everLive ? `<b>${esc(net ? s.noConn : s.liveLost)}</b>${net ? '' : ctaSmall()}`
+          : m < t0 && hasLive() ? head(startEst ? s.startsAt : s.scheduledAt, stopName(O[0]), startTile(startEst)) + sm([left, prevTxt() || s.goesLive])   // before departure
           : m >= t0 && m >= t1 + (est || 0) ? `<b>${esc(s.notTracked)}</b>`   // trip over by the timetable, nothing heard: same neutral line
-          : m < t0 ? head(s.startsAt, stopName(O[0]), tm(t0)) + sm([s.notLiveShort + ' ' + (t0 - m > 60 ? s.leavesAt.replace('{t}', hm2(t0)) : s.leavesIn.replace('{n}', Math.ceil(t0 - m)))])
-          : `<b>${esc(s.notLiveShort)}</b> ` + esc(s.guess) + (est != null && V.delay >= LATE ? ` <small>${esc(late)} · ${esc(s.estTimes || '')}</small>` : ''); }
-      else if (V.kind === 'wait') { stub = s.stubTimetable;   // should have left: start time from CTA's own estimate (solid) or the previous trip's delay (hatched)
+          : m < t0 ? head(s.scheduledAt, stopName(O[0]), flap(ap(t0))) + sm([s.notLiveShort + ' ' + (t0 - m > 60 ? s.leavesAt.replace('{t}', hm2(t0)) : s.leavesIn.replace('{n}', Math.ceil(t0 - m)))])
+          : est != null && late ? `<b>${esc(s.runningLate.replace('{n}', V.delay))}</b><small>${esc(s.estTimes)}</small>`   // estimated from CTA's other times
+          : `<b>${esc(s.notLiveShort)}</b> ` + esc(s.guess); }
+      else if (V.kind === 'wait') { stub = s.stubTimetable;   // should have left: start time from CTA's own estimate or the previous trip's delay
         const sch = fix && fix.sch, x = sch ? fix.eta[0].t - (T.times[O[fix.k]] - t0) : startEst;
-        txt = head(s.startsAt, stopName(O[0]), tm(t0, x, { est: !sch })) + `<small>${esc(s.waitDepart.replace('{t}', hm2(t0)) + ' ' + (sch ? s.expectedLeave.replace('{t}', hm2(fix.eta[0].t)) : net ? s.noConnWait : prevTxt() || (layover ? s.betweenTrips : s.waitData)))}</small>` + (net ? '' : ctaSmall()); }
+        txt = head(s.startsAt, stopName(O[0]), startTile(x)) + `<small>${esc(s.waitDepart.replace('{t}', hm2(t0)) + ' ' + (sch ? s.expectedLeave.replace('{t}', hm2(fix.eta[0].t)) : net ? s.noConnWait : prevTxt() || (layover ? s.betweenTrips : s.waitData)))}</small>` + (net ? '' : ctaSmall()); }
       else if (V.kind === 'arrived') { const oj = overJ(), over = oj != null;   // over, but our last stop never confirmed: say where it was last seen
         stub = over ? s.stubOver : s.stubArrived; const nx = R.next && S.runs.find(r => r.id === R.next), NL = nx && S.lines[nx.line], L = O.length - 1;
         const ad = Math.round(arrAt != null ? arrAt - T.times[O[L]] : fix ? fix.delay : (est ?? lastDelay ?? 0)), arrLate = ad >= 5 ? s.aboutLate.replace('{n}', ad) : '';   // how late it got there
         const cont = NL ? s.linkNext.replace('{line}', NL.label.charAt(0) + NL.label.slice(1).toLowerCase()).replace('{to}', legsOf(nx).slice(-1)[0].to).replace(' ›', '') : '';
         const at = arrAt != null ? arrAt : seen[L] != null ? seen[L] : fix && !fix.sch && everLive ? timeline(fix)[L] : null;   // when it got there: seen standing, CTA's passing, else its last time
         txt = over ? `${oj < 0 ? `<b>${esc(s.tripOver)}</b>` : `${esc(s.lastSeenAt)} <b>${esc(stopName(O[oj]))}</b>`}${sm([arrLate, cont])}`
-          : head(s.arrived, dest, at != null ? tm(T.times[O[L]], at) : '') + sm([arrLate, cont]); }
+          : head(s.arrived, dest, at != null ? flap(ap(at)) : '') + sm([arrLate, cont]); }
       else { const nx = O[fix.k], L = O.length - 1, live = V.kind === 'live';
-        const extra = fix.dly ? s.delayed + (V.delay >= LATE ? ' · ' + late : '') : late;   // a late train always says how late
-        const tl = atFirst() ? soon(!live || V.age > OLD) : tm(T.times[nx], fix.eta[0].t, { due: fix.app && live, old: !live || V.age > OLD });
-        if (net && !live) { stub = s.stubSeen; txt = `<b>${esc(s.noConn)}</b><small>${esc(s.lastSeen)} ${ago(V.age)} ${esc(s.ago)} · ${esc(extra)}</small>`; }   // the phone is offline, not CTA
-        else { stub = live ? s.stubLive : s.stubSeen; txt = head(atFirst() ? s.atStop : fix.k === L ? s.lastStop : s.nextStop, stopName(nx), tl) + sm([extra, s.updated.replace('{t}', ago(V.age))]); } }
+        if (net && !live) { stub = s.stubSeen; txt = `<b>${esc(s.noConn)}</b><small>${esc(s.lastSeenNear.replace('{stop}', stopName(nx)).replace('{t}', ago(V.age)))}</small>`; }   // the phone is offline, not CTA
+        else if (!live) { stub = s.stubSeen; txt = `<b>${esc(s.lastSeenNear.replace('{stop}', stopName(nx)).replace('{t}', ago(V.age)))}</b>${V.delay >= LATE ? sm([s.runningLate.replace('{n}', Math.round(V.delay))]) : ''}${lost ? ctaSmall() : ''}`; }   // stale: no minutes, no lit bulb
+        else { stub = s.stubLive;
+          const upd = sm([V.delay >= LATE ? s.runningLate.replace('{n}', Math.round(V.delay)) : '', s.updated.replace('{t}', ago(V.age))]);   // the bar's small line carries the delay (Dec 9 feedback)
+          txt = atFirst() ? head(s.atStop, stopName(nx), soon(V.age > OLD)) + upd
+            : stoppedNow() ? `<b>${esc(s.stoppedAt.replace('{stop}', stopName(nx)))}</b>` + upd
+            : head(fix.k === L ? s.lastStop : s.nextStop, stopName(nx), '') + upd; } }   // Dec 9 feedback: no minutes in the bar, the map chips have them
       if (paused) { stub = s.stubPaused; txt = `<b>${esc(s.paused)}</b><small>${esc(s.tapLive)}</small>`; }   // no old time left on screen to mistake for live
-      // live tracker header (Dec 8 feedback): while the trip glows on page 1, the header leads with the next stop and its time (the screen's one
-      // loud element); line, route and date become a small line under it. Waiting: first stop, estimated time hatched (or the timetable dimmed),
-      // a slow pulsing dot and one short line. Paused: kept (same height: a layout jump would scroll = wake), time dimmed. Given up / arrived: the normal header.
-      { const m = minOf(now()), Lx = O.length - 1, pr = prev && (prev.running || prev.exp > LATE);
-        const wl = () => prev && prev.running ? s.prevRunningShort.replace('{n}', prev.late) : prev && prev.exp > LATE ? s.prevLate.replace('{n}', prev.late) : s.waitTrain;
-        let k = null;
-        if ((V.kind === 'live' || V.kind === 'stale') && fix && !fix.sch) { const nx = O[fix.k];
-          k = atFirst() ? { lb: s.atStop, st: stopName(nx), t: soon(paused || V.kind !== 'live' || V.age > OLD), sm: V.delay >= LATE ? late : '' }
-            : { lb: fix.k === Lx ? s.lastStop : s.nextStop, st: stopName(nx), t: tm(T.times[nx], fix.eta[0].t, { due: fix.app && V.kind === 'live' && !paused, old: paused || V.kind !== 'live' || V.age > OLD }), sm: V.delay >= LATE ? late : '' }; }
-        else if (V.kind === 'wait') { const sch = fix && fix.sch, x = sch ? fix.eta[0].t - (T.times[O[fix.k]] - t0) : startEst;
-          k = { lb: s.startsAt, st: stopName(O[0]), t: tm(t0, x, { est: !sch, old: x == null }), sm: sch ? s.expectedLeave.replace('{t}', hm2(fix.eta[0].t)) : wl(), wait: true }; }
-        else if (V.kind === 'plan' && !everLive && hasLive() && !pass && m < t0 && m >= t0 - 15)
-          k = { lb: s.startsAt, st: stopName(O[0]), t: tm(t0, startEst, { est: true }), sm: pr ? wl() : s.leavesInS.replace('{n}', Math.ceil(t0 - m)), wait: !!pr };
-        else if (V.kind === 'plan' && !everLive && est != null && V.seg != null && m < T.times[O[Lx]] + est) { const j = Math.min(V.seg + (m >= t0 + est ? 1 : 0), Lx), nx = O[j];
-          k = { lb: j === 0 ? s.startsAt : j === Lx ? s.lastStop : s.nextStop, st: stopName(nx), t: tm(T.times[nx], T.times[nx] + est, { est: true }), sm: V.delay >= LATE ? late : '' }; }
-        const hd = $('.p2 .trip.hdr');
-        if (hd) { const html = k ? `<span class="lb">${esc(k.lb)}</span><span class="row"><b>${esc(k.st)}</b>${k.t}</span>${k.sm ? `<small>${k.wait ? '<i class="pdot" aria-hidden="true"></i>' : ''}${esc(k.sm)}</small>` : ''}` : '';
-          let el = hd.querySelector('.trk'); if (!el) { el = document.createElement('div'); el.className = 'trk'; hd.prepend(el); }
-          if (el._h !== html) { el._h = html; el.innerHTML = html; el.hidden = !k; hd.classList.toggle('tracking', !!k); } } }
+      // how late (tucked away): the stop list says it for chasers; data-late for tests/tools
+      const lateNow = (V.kind === 'live' || V.kind === 'stale' || (V.kind === 'plan' && est != null)) && V.delay >= LATE ? s.runningLate.replace('{n}', Math.round(V.delay)) : '';
+      bar.dataset.late = lateNow; const ltel = $('.stops .lt'); if (ltel && ltel.textContent !== lateNow) { ltel.textContent = lateNow; ltel.hidden = !lateNow; }
       bar.className = paused ? 'k-paused' : 'k-' + (V.kind === 'arrived' && overJ() != null ? 'over' : V.kind); bar.querySelector('.stub').textContent = stub; bar.querySelector('.tx').innerHTML = txt;
       const tx = bar.querySelector('.tx'), ann = stub + '. ' + (tx.children.length ? [...tx.childNodes].map(e => e.textContent.trim()).filter(Boolean).join('. ') : tx.textContent).replace(/\d+ (s|min) ago/, '').replace(/Leaves in \d+ min/, '');
       if (ann !== bar._ann) { bar._ann = ann; bar.querySelector('[role=status]').textContent = ann; }
@@ -1001,6 +1040,8 @@
         else if (stand.key !== key) { stand.n++; stand.key = key; stand.t = Math.min(stand.t, am); }
         if (stand && stand.n >= 2 && stand.k === L && L > 0 && !arrived) { arrived = true; arrAt = stand.t; (S.arr = S.arr || {})[R.id] = arrAt; (S.done = S.done || {})[R.id] = 1; } }
       else if (!['net', 'cta'].includes(d.why)) stand = null;   // anything else in between: not in a row
+      if (d.fix && !d.fix.sch) { const f = d.fix, e = f.eta[0], am = minOf(new Date(f.recv - f.ageSec * 1000));
+        if (e.isApp === '1' || e.t - am <= 1) { if (!still || still.k !== f.k) still = { k: f.k, since: am }; } else still = null; }
       if (pass) est = pass.delay; else if (wasPass && d.why !== 'est') est = null;
       paint(); }
     function every() {   // ms until the next ask, 0 = stop
@@ -1019,10 +1060,11 @@
     function wake() { lastAct = Date.now(); if (!paused) return; paused = false; paint(); tick(gen); }
     function onVis() { if (document.hidden) return; if (paused) wake(); else { lastAct = Date.now(); refresh(); } }
     const ACTS = ['pointerdown', 'keydown', 'scroll', 'touchstart'];
-    // live train marker: an ink car on a paper halo that cuts the line, headlight at the front (look and blink: css/base.css, --train-anim)
-    const TRAIN = '<svg viewBox="-20 -12 40 24" aria-hidden="true"><rect class="halo" x="-19" y="-10" width="38" height="20" rx="7"/><g class="car"><rect class="body" x="-15" y="-7" width="30" height="14" rx="4"/><circle class="hl" cx="10.5" cy="0" r="2.4"/></g></svg>';
-    function start(run, t) { stop(); R = run; T = t; fix = null; lastDelay = 0; est = null; lastWhy = null; arrived = false; everLive = false; lastSeg = -1; kindWas = null; rej = 'none';
-      pass = null; net = false; layover = false; prev = null; prevLv = null; seen = {}; stand = null; arrAt = S.arr && S.arr[run.id] != null ? S.arr[run.id] : null; const dn = S.done && S.done[run.id]; endJ = dn && dn.e != null ? dn.e : null;
+    // train marker (Dec 9): the holiday light bulb in the line colour, on a paper halo that cuts the line. Lit + slow glow = seen live;
+    // unlit grey = guess / stale / paused (look: css/base.css). Same shape as the bulbs in tools/lights.py; never turned with the track.
+    const TRAIN = BULB;
+    function start(run, t) { stop(); R = run; T = t; fix = null; lastDelay = 0; est = null; lastWhy = null; arrived = false; everLive = false; lastSeg = -1; lastProg = 0; kindWas = null; rej = 'none';
+      pass = null; net = false; layover = false; prev = null; held = {}; still = null; mt = null; prevLv = null; seen = {}; stand = null; arrAt = S.arr && S.arr[run.id] != null ? S.arr[run.id] : null; const dn = S.done && S.done[run.id]; endJ = dn && dn.e != null ? dn.e : null;
       clearTimeout(seenT); if (run.date === ymd(now())) seenT = setTimeout(() => { if (S.page === 2 && R === run) Track.send({ e: 'live_seen', mode: { plan: 'timetable', wait: 'timetable', live: 'live', stale: 'last_seen', arrived: 'live' }[kindWas] || 'timetable', reason: rej }); }, 30000);
       lastAct = Date.now(); paused = false; const g = ++gen;
       S.tr = null; paint(); refresh().then(() => toTrain()).finally(() => schedule(g)); timer = setInterval(paint, 2000);

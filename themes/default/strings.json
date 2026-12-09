@@ -3,7 +3,7 @@
   "tagline": "Tap a train to see every stop.",
   "to": "TO",
   "parkedAt": "PARKED AT",
-  "back": "Trains",
+  "back": "All trains",
   "notLive": "Estimated times.",
   "earlier": "Earlier trips",
   "past": "PAST",
@@ -23,19 +23,7 @@
     ],
     [
       "Times are estimates.",
-      "We work them out from usual travel times between stops, so be on the platform a few minutes early."
-    ],
-    [
-      "On the day, it goes live.",
-      "The bar at the bottom shows which you're seeing: {timetable} our estimate, {live} from CTA's tracker. Tap it to jump to the train."
-    ],
-    [
-      "The train icon:",
-      "{seen} seen live, {guess} our best guess."
-    ],
-    [
-      "If live tracking stalls,",
-      "the bar links to CTA's own Train Tracker."
+      "Get there a few minutes early."
     ]
   ],
   "close": "Got it",
@@ -132,5 +120,19 @@
   "prevLate": "This train is running about {n} min late.",
   "prevRunning": "Train is finishing its last trip · about {n} min late",
   "prevRunningShort": "Finishing its last trip · about {n} min late",
-  "waitTrain": "Waiting for the train"
+  "waitTrain": "Waiting for the train",
+  "scheduledAt": "Scheduled",
+  "around": "around {t}",
+  "arriving": "Arriving",
+  "inAbout": "in about {n} min",
+  "inRange": "in {a}–{b} min",
+  "minN": "{n} min",
+  "minRange": "{a}–{b} min",
+  "lastSeenNear": "Last seen near {stop}, {t} ago",
+  "stoppedAt": "Train is stopped at {stop}",
+  "lightsUp": "Lights up when it runs",
+  "stubPreview": "Preview times",
+  "stubTrack": "Track live",
+  "runningLate": "Running about {n} min late",
+  "leftAt": "Left"
 }

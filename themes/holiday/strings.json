@@ -1,6 +1,4 @@
 {
-  "earlier": "ALREADY UNWRAPPED",
-  "past": "OPENED",
   "footer": "Fan-made with love. Not affiliated with the CTA, or the North Pole.",
   "credits": [
     {
@@ -47,19 +45,7 @@
     ],
     [
       "Times are estimates.",
-      "Holiday trains draw a crowd and can run late. Be on the platform a few minutes early."
-    ],
-    [
-      "On the day, it goes live.",
-      "The bar at the bottom shows which you're seeing: {timetable} our estimate, {live} from CTA's tracker. Tap it to jump to the train."
-    ],
-    [
-      "The train icon:",
-      "{seen} seen live, {guess} our best guess."
-    ],
-    [
-      "If live tracking stalls,",
-      "the bar links to CTA's own Train Tracker."
+      "Get there a few minutes early."
     ]
   ],
   "helpSmall": [
