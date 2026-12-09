@@ -1,0 +1,10 @@
+.claude/writer.lock
+.claude/settings.local.json
+.dev.vars*
+.wrangler/
+node_modules/
+tests/shots/
+tmp-gtfsrt/
+logs/
+.venv/
+.DS_Store
