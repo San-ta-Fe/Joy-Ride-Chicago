@@ -922,12 +922,12 @@
       let eta = O.filter(i => !T.info[i].sk && act(i) > m).map(i => mk(i, act(i), '0'));
       if (p('wrap')) { const end = act(last); eta = eta.concat(O.slice(0, -1).reverse().map((i, k) => mk(i, end + 2 + 2 * k, '0'))); eta.push(eta.shift()); }
       else eta = eta.slice(0, 5);
-      if (p('thru')) {   // thru=N: CTA leaves out our last stop and the next trip's first N stops (Dec 9 Pink: Clinton, then Library)
+      if (p('thru')) {   // thru=N: CTA leaves out our last stop and the next trip's first N stops (Dec 9 Pink: Clinton, then Library); turn=N: those come N min later
         eta = eta.filter(e => e.staNm !== nameOf(last));
         const nx = S.runs.map(r => { try { return r !== R && r.date === R.date && { c: plan(r).CT }; } catch (x) { return null; } })
           .find(o => o && o.c.info[o.c.order[0]].cta === nameOf(last) && o.c.times[o.c.order[0]] >= T.times[last]);
         if (nx) eta = eta.concat(nx.c.order.slice(+p('thru') || 3).slice(0, 3).filter(i => nx.c.times[i] + late + delay > m)
-          .map(i => ({ staNm: nx.c.info[i].cta, arrT: iso(R.date, nx.c.times[i] + late + delay), isApp: '0', isSch: '0', isDly: '0', isFlt: '0', rt: FULL(R.line), destNm: '54th/Cermak' })));
+          .map(i => ({ staNm: nx.c.info[i].cta, arrT: iso(R.date, nx.c.times[i] + late + delay + (+p('turn') || 0)), isApp: '0', isSch: '0', isDly: '0', isFlt: '0', rt: FULL(R.line), destNm: '54th/Cermak' })));
       }
       return res({ ok: true, eta });
     }
@@ -998,8 +998,11 @@
         const i = c.order.find(i => c.info[i].cta === e.staNm); if (i != null) { span = c.times[i] - st; bt = st; } }
       if (span == null) return null;
       if (a.j === L) return a.gap && a.t < e.t ? a.t : null;              // our own estimate there from an earlier answer: keep it
-      const ours = P(L) - P(a.j); if (e.t - a.t < ours + span / 2) return null;   // no time to go through our last stop
-      return a.t + (e.t - a.t) * ours / Math.max(ours + span, .1);
+      const ours = P(L) - P(a.j), all = e.t - a.t; if (all < ours + span / 2) return null;   // no time to go through our last stop
+      // time beyond the timetable goes first to the train standing at our last stop to turn (Pink Clark/Lake 5 min): that wait
+      // comes after it gets there; the rest is spread on the timetable
+      const inf = T.info[O[L]], turn = Math.min(Math.max(all - ours - span, 0), turnAt(inf.line, inf.name));
+      return a.t + (all - turn) * ours / Math.max(ours + span, .1);
     }
     function digest(s) {
       if (!s || !s.ok || !s.eta || !s.eta.length) return { why: (s && s.err) || 'none' };
