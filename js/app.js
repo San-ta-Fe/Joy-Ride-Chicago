@@ -43,7 +43,7 @@
       if (src) { send({ e: 'src', tag: src.toLowerCase().slice(0, 20) }); try { const u = new URL(location.href); u.searchParams.delete('src'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* ignore */ } }
       addEventListener('error', ev => { if (errs++ < 1 && ev.filename) send({ e: 'js_error', at: ev.filename.split('/').pop().split('?')[0] + ':' + ev.lineno }); });
       // dead_tap: a tap on something that looks tappable but does nothing (one per kind per page view). Real controls are ignored.
-      document.addEventListener('click', e => { const t = e.target; if (!t.closest || t.closest('a,button,[role=button],summary,input,select,label,#tbar,#help')) return;
+      document.addEventListener('click', e => { const t = e.target; if (!t.closest || t.closest('a,button,[role=button],summary,input,select,label,#tbar,#help,.dk .stops li,.dk .tile [data-i]')) return;   // desktop: stops on the list and map are linked
         const tr = document.querySelector('#train svg'), r = tr && tr.getBoundingClientRect();   // the icon lets taps through to the map
         const el = r && r.width && Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) <= 24 ? 'train'
           : t.closest('.chip,.stops li,.dot,.nb') ? 'station' : t.closest('.dt,h2.day') ? 'date' : t.closest('.ticket') ? 'ticket_text'
@@ -444,12 +444,14 @@
     document.documentElement.dataset.page = '2';
     const gut = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gutter')) || 20;
     const nParts = Math.max(...legs.map(g => (g.st.stretches || [1]).length));
-    // desktop (Dec 9): Blue and Pink (stations file "desktop": "grid" | "row") lay their parts out across the whole content width
-    const deskL = innerWidth >= 900 && legs.length === 1 && legs[0].st.desktop;
-    const W = Math.round(deskL ? Math.min(innerWidth, 1160) - 2 * gut : Math.max(280, innerWidth >= 900 ? Math.min(420, (Math.min(innerWidth, 1160) - 2 * gut - 20 * (nParts - 1)) / nParts) : Math.min(innerWidth - 2 * gut, 520)));
+    // desktop (Dec 9 handoff, docs/research/2026-12-09-desktop-layout-handoff.md): two columns, the bar + stop list left (DK px), the map right.
+    // Lines with a stations-file "desktop" layout (piece | row | columns) use the whole map column; the others put their parts side by side in it.
+    const dk = innerWidth >= 900, DK = 360, mapW = Math.min(Math.min(innerWidth, 1440) - DK - 28 - 24 - 16, 1000);
+    const deskL = dk && legs.every(g => g.st.desktop);
+    const W = Math.round(deskL ? mapW : Math.max(280, dk ? Math.min(420, (mapW - 20 * (nParts - 1)) / nParts) : Math.min(innerWidth - 2 * gut, 520)));
     document.documentElement.style.setProperty('--W', W + 'px');
     const listItems = CT.order.map(k => { const f = fmt(CT.times[k]), I = CT.info[k], sk = I.sk;
-      return `<li data-i="${k}"${sk ? ` class="sk"${sk.note ? ` title="${esc(sk.note)}"` : ''}` : ''}><span>${esc(I.name)}</span><b>${sk ? esc(s.noStop) : f.t + ' ' + f.ap}</b></li>`; }).join('');
+      return `<li data-i="${k}"${k === CT.origin ? ' data-o="1"' : ''}${sk ? ` class="sk"${sk.note ? ` title="${esc(sk.note)}"` : ''}` : ''}><span>${esc(I.name)}</span><b>${sk ? esc(s.noStop) : f.t + ' ' + f.ap}</b></li>`; }).join('');
     // one short line per reason: "No stop at Quincy"
     const skBy = {}; CT.order.forEach(k => { const r = CT.info[k].sk; if (r) (skBy[r.note || ''] = skBy[r.note || ''] || []).push(CT.info[k].name); });
     const byN = CT.bypass.length, byNote = byN ? `<span class="sknote" title="${esc(CT.bypass.join(', '))}">${esc(byN > 2 ? s.noStopLoop.replace('{n}', byN) : s.noStopAt + ' ' + CT.bypass.join(', '))}</span>` : '';
@@ -476,15 +478,16 @@
       linked(run, 'prev')]
       .filter(Boolean).join('');
     document.documentElement.dataset.page = '2';
-    $('#app').innerHTML = `<div id="dock" style="--lc:${L.color};--lt:${L.text}"><div class="nav">${backBtn}<button class="qbtn" id="q" aria-label="${esc(s.helpTitle)}">?</button></div>${tripHead}${sBar}</div>
-      <div class="wrap p2${up < 0 ? ' up' : ''}" style="--lc:${L.color};--lt:${L.text}">
-      <div class="side"><div class="meta">${meta}</div></div>
-      <div class="tiles">${up < 0 ? linked(run, 'next') + maps : maps + linked(run, 'next')}
-      <details class="stops"><summary>${esc(s.asList)}</summary><p class="lt" hidden></p><ol>${listItems}</ol></details>
-      <footer class="foot"><p>${esc(s.mapCredit)}</p>${s.dataCredit ? `<p>${esc(s.dataCredit)}</p>` : ''}<p>${esc(s.footer)}</p></footer></div></div>`;
+    const dock = `<div id="dock" style="--lc:${L.color};--lt:${L.text}"><div class="nav">${backBtn}<button class="qbtn" id="q" aria-label="${esc(s.helpTitle)}">?</button></div>${tripHead}${sBar}</div>`;
+    const side = `<div class="side"><div class="meta">${meta}</div></div>`, mapsN = up < 0 ? linked(run, 'next') + maps : maps + linked(run, 'next');
+    const stopsL = `<details class="stops"${dk ? ' open' : ''}><summary>${esc(s.asList)}</summary><p class="lt" hidden></p><ol>${listItems}</ol></details>`;
+    const foot = `<footer class="foot"><p>${esc(s.mapCredit)}</p>${s.dataCredit ? `<p>${esc(s.dataCredit)}</p>` : ''}<p>${esc(s.footer)}</p></footer>`;
+    // desktop: the same pieces in two columns: the bar, notes and stop list (travel order, scrolls on its own) left; the map right
+    $('#app').innerHTML = dk ? `<div class="wrap p2 dk${up < 0 ? ' up' : ''}${past ? ' past' : ''}" style="--lc:${L.color};--lt:${L.text};--dk:${DK}px"><aside class="lcol">${dock}${side}${stopsL}</aside><div class="tiles">${mapsN}${foot}</div></div>`
+      : `${dock}<div class="wrap p2${up < 0 ? ' up' : ''}" style="--lc:${L.color};--lt:${L.text}">${side}<div class="tiles">${mapsN}${stopsL}${foot}</div></div>`;
     syncL2();
     bind(); $('#q').onclick = openHelp; scrollTo(0, 0); Track.view('trip'); Track.trip(run, via);
-    $('.stops').addEventListener('toggle', e => { if (e.target.open) Track.send({ e: 'list_open' }); });
+    if (dk) syncList(); else $('.stops').addEventListener('toggle', e => { if (e.target.open) Track.send({ e: 'list_open' }); });
     document.title = `${tf.t} ${tf.ap} ${L.label.charAt(0) + L.label.slice(1).toLowerCase()} ${(run.parked ? s.parkedAt : s.to).toLowerCase()} ${tdest} · ${s.shortName || s.appName}`;
     if (S.navigated) $('#dock h1').focus({ preventScroll: true }); S.navigated = true;
     fitChips(); if (document.fonts) document.fonts.ready.then(fitChips);
@@ -512,6 +515,21 @@
     b.querySelector('.l2').innerHTML = lb === s.parkedAt ? l2(s.parkedAt.charAt(0) + s.parkedAt.slice(1).toLowerCase(), h.querySelector('b').textContent, tt)
       : b.dataset.static === 'past' ? l2(s.completed, '', s.leftLower + ' ' + tt, [ran ? s.xRan.replace('{n}', ran) : ''], est)   // past: "Completed · left 1:26 pm · ran 13 min late"
       : l2(s.departs, h.querySelector('b').textContent, tt, [], est);   // future: "Departs Kimball 1:13 pm"
+  }
+  // desktop: stop list and map stay in step. Hover or click a row = ring that stop's dot (a click also scrolls the map to it);
+  // click a stop on the map = ring it and scroll the list to its row.
+  function syncList() {
+    const box = $('.dk .stops'), ol = box && box.querySelector('ol'); if (!ol) return;
+    let pin = null; const row = i => ol.querySelector(`li[data-i="${i}"]`); box.onwheel = box.ontouchstart = () => { box._u = 1; };
+    const ring = i => { document.querySelectorAll('.ring').forEach(r => r.remove()); ol.querySelectorAll('li.hi').forEach(l => l.classList.remove('hi'));
+      const p = i != null && S.pos[i], tile = p && $(`.tile[data-t="${p.t}"]`), li = i != null && row(i); if (li) li.classList.add('hi'); if (!tile) return null;
+      const r = document.createElement('i'); r.className = 'ring'; r.style.left = p.x.toFixed(1) + 'px'; r.style.top = p.y.toFixed(1) + 'px'; tile.appendChild(r); return tile; };
+    ol.onmouseover = e => { const li = e.target.closest('li[data-i]'); if (li) ring(+li.dataset.i); };
+    ol.onmouseleave = () => ring(pin);
+    ol.onclick = e => { const li = e.target.closest('li[data-i]'); if (!li) return; pin = +li.dataset.i; const tile = ring(pin); if (!tile) return;
+      const y = tile.getBoundingClientRect().top + S.pos[pin].y; if (y < 80 || y > innerHeight - 80) scrollTo({ top: scrollY + y - innerHeight * .45, behavior: 'smooth' }); };
+    $('.dk .tiles').onclick = e => { const c = e.target.closest('[data-i]'); if (!c || !c.closest('.tile')) return; pin = +c.dataset.i; ring(pin);
+      const li = row(pin); if (li) box.scrollTo({ top: li.offsetTop - box.clientHeight / 2, behavior: 'smooth' }); };
   }
   // one loud line: label, stop, time, then any problem after it ("Next stop Damen 1:20 pm · no signal")
   function l2(lb, stop, t, xs, est) { const x = (xs || []).filter(Boolean);
@@ -549,16 +567,16 @@
 
   // Page 2 map: the route in a few parts (data: stretches). Each part keeps times right beside their stops.
   function tiles(run, st, T, W, base = 0) {
-    // desktop layouts (docs/research/2026-12-09-desktop-map-blue-pink.md): "row" = parts side by side (zoomed part ~20%);
-    // "grid" = Blue like the real map: O'Hare part top left, Forest Park part under it at the same scale, the Loop inset on the right
-    const desk = innerWidth >= 900 && (st.desktop === 'grid' || st.desktop === 'row') ? st.desktop : null, GAPX = 20;
-    const zW = desk ? Math.round(Math.max(250, W * (desk === 'grid' ? .24 : .2))) : W, aW = desk ? W - zW - GAPX : W;
+    // desktop layouts (stations file "desktop", docs/research/2026-12-09-desktop-layout-handoff.md), all inside the map column (W):
+    // "piece" = the whole line as one map, the Downtown stretch as an inset in an empty corner (Blue); "row" = the main stretch full width,
+    // the numbered Loop enlarged under it (Pink); "columns" = each stretch a column, north first in both directions, all at one scale (Red, Purple)
+    const desk = innerWidth >= 900 && ['piece', 'row', 'columns'].includes(st.desktop) ? st.desktop : null, GAPX = 20;
     const sa = santa(S.cur.run, S.cur.CT), on = new Set([...T.order, ...(T.skip || [])]), img = `maps/map_${run.line}_${S.mode}.svg`, a0 = fmt(T.times[T.origin]).ap;
     // One direction for the whole route: upright parts fix it (north stays up); turned parts turn left or right to match.
     const G = (st.stretches || [{ mode: 'auto', stations: [0, st.stations.length - 1] }]).map(g => {
       const full = st.stations.slice(g.stations[0], g.stations[1] + 1), zoom = g.mode === 'inset' || g.mode === 'numbered';
       const X = p => zoom ? p.x : p.mx ?? p.x, Y = p => zoom ? p.y : p.my ?? p.y, xs = full.map(X), ys = full.map(Y);
-      const rot = !zoom && !(desk && g.desktopRotate === false) && (g.rotate ?? ((Math.max(...xs) - Math.min(...xs)) > (Math.max(...ys) - Math.min(...ys)) * 1.3 && full.length > 4));
+      const rot = !zoom && !(desk && (desk === 'columns' || g.desktopRotate === false)) && (g.rotate ?? ((Math.max(...xs) - Math.min(...xs)) > (Math.max(...ys) - Math.min(...ys)) * 1.3 && full.length > 4));
       const f = full[0], l = full[full.length - 1];
       return { g, rot, n: full.length, dy: Math.sign(Y(l) - Y(f)), dx: Math.sign(X(l) - X(f)), fixed: !rot && g.mode !== 'numbered' };
     });
@@ -571,17 +589,43 @@
       if (g.mode === 'numbered') idx.sort((x, y) => ok(x) - ok(y));
       return idx.map(i => { const p = st.stations[i]; const sw = sa.find(x => x.at === p.name && x.range); return { i, sk: !!skipRule(run, p.name) || (T.skip || []).includes(i), name: p.shortName || p.name, sw: sw ? sw.range : '', xl: sw ? (sw.range.length + 7) * 7.5 + 10 : 0, x: p.x, y: p.y, mx: p.mx ?? p.x, my: p.my ?? p.y }; });
     });
-    // grid: both upright parts share one scale and one west-east range, so they line up like the real map
-    let sh = null; if (desk === 'grid' && false) {   // Dec 9 feedback: the Forest Park part now spans the full width (own scale) const all = G.flatMap((p, k) => p.g.mode === 'auto' && !p.rot ? P[k] : []);
-      if (all.length) { const us = all.map(p => p.mx), cw = Math.max(...all.map(p => est(p.name, p.sk) + (p.xl || 0))), minU = Math.min(...us), rw = Math.max(Math.max(...us) - minU, 1);
-        sh = { minU, rw, cw, su: Math.min(Math.max(aW - 22 - cw - 24, 40) / rw, 1.5) }; } }
-    const parts = G.map(({ g, rot, dx }, k) => { const pts = P[k]; if (!pts.length) return null;
-      const zoom = g.mode === 'inset' || g.mode === 'numbered', Wk = desk ? (zoom ? zW : desk === 'grid' && k > 0 ? W : aW) : W;
-      const t = zoom ? zoomed(g.mode, pts, Wk, D * (T.reversed ? -1 : 1) < 0) : part(pts, Wk, rot, rot && dx !== D, !rot && sh ? sh : null, desk === 'grid' && k > 0 ? 4 : 1.5);   // full-width part may stretch further
-      t.w = Wk; t.area = desk === 'grid' ? (zoom ? 'c' : k === 0 ? 'a' : 'b') : ''; return t;
-    }).filter(Boolean);
-    if (D < 0 && !desk) parts.reverse();   // desktop layouts keep map positions (west left, the Loop right)
-    const chip = c => { const f = fmt(T.times[c.p.i]);
+    const upZ = D * (T.reversed ? -1 : 1) < 0, isZ = g => g.mode === 'inset' || g.mode === 'numbered';
+    let parts, C = null, boxH = 0;
+    if (desk === 'piece') {
+      // the inset stretch's stops frame the map but get their times in the inset; a quiet "Downtown" label marks the spot
+      const zk = G.findIndex(p => isZ(p.g)), hid = zk >= 0 ? P[zk] : [];
+      const all = P.flatMap((pts, k) => k === zk ? pts.map(p => Object.assign({}, p, { hide: true })) : pts);
+      if (hid.length) all.push({ i: -1, note: true, name: S.str.downtown || 'Downtown', mx: hid.reduce((a, p) => a + p.mx, 0) / hid.length, my: hid.reduce((a, p) => a + p.my, 0) / hid.length });
+      const m = part(all, W, false, false, null, 4); m.w = W; parts = [m]; boxH = m.h;
+      if (hid.length) { const zW = 250, z = zoomed(G[zk].g.mode, hid, zW, upZ); z.w = zW;
+        // track pieces between neighbouring stops (prev = branch parent), to keep the inset off the line
+        const at = {}; all.forEach((p, k) => { if (p.i >= 0) at[p.i] = m.dots[k]; });
+        const segs = all.filter(p => p.i >= 0).map(p => [at[p.i], at[st.stations[p.i].prev ?? p.i - 1]]).filter(x => x[1]);
+        const pad = 10, cut = (a, b, l, t, r, bt) => { for (let q = 0; q <= 24; q++) { const x = a.x + (b.x - a.x) * q / 24, y = a.y + (b.y - a.y) * q / 24; if (x > l && x < r && y > t && y < bt) return true; } return false; };
+        const free = (l, t) => !m.boxes.some(b => !(b.r + pad <= l || l + zW + pad <= b.l || b.b + pad <= t || t + z.h + pad <= b.t)) && !segs.some(([a, b]) => cut(a, b, l - pad, t - pad, l + zW + pad, t + z.h + pad));
+        let top = null; for (let t = Math.floor(m.h - z.h - 8); t >= 8 && top == null; t -= 8) if (free(8, t)) top = t;   // the empty lower-left corner, as low as it fits
+        if (top == null) top = m.h + 16;   // no room: under the map
+        z.pos = { l: 8, t: top }; boxH = Math.max(m.h, top + z.h); parts.push(z); }
+    } else if (desk === 'row') {
+      parts = G.map(({ g, rot, dx }, k) => { const pts = P[k]; if (!pts.length) return null;
+        const Wk = isZ(g) ? Math.min(W, 380) : W, t = isZ(g) ? zoomed(g.mode, pts, Wk, upZ) : part(pts, Wk, rot, rot && dx !== D, null, 1.5); t.w = Wk; return t; }).filter(Boolean);
+    } else if (desk === 'columns') {
+      C = G.map((p, k) => ({ g: p.g, pts: P[k] })).filter(c => c.pts.length);
+      C.forEach(c => { const us = c.pts.map(p => p.mx); c.minU = Math.min(...us); c.rw = Math.max(Math.max(...us) - c.minU, 1); c.cw = Math.max(...c.pts.map(p => est(p.name, p.sk) + (p.xl || 0))); c.n = Math.min(...c.pts.map(p => p.my)); });
+      C.sort((a, b) => a.n - b.n);   // north first, whichever way the train goes
+      // a numbered Loop stays the close-up (as on phones): at one scale its stops sit ~10 px apart
+      const ZW = 260, M = C.filter(c => !(c.z = c.g.mode === 'numbered'));
+      const su = Math.min(Math.max((W - GAPX * (C.length - 1) - (C.length - M.length) * ZW - M.reduce((a, c) => a + 46 + c.cw, 0)) / Math.max(M.reduce((a, c) => a + c.rw, 0), 1), .3), 1.5);
+      // one west-east scale for all columns; each column stretches north-south only as far as its own tight stops need
+      // (one shared stretch made Red ~2000 px tall: the tightest pair set it for every column)
+      parts = C.map(c => { const w = c.z ? ZW : Math.round(22 + c.rw * su + c.cw + 24), t = c.z ? zoomed(c.g.mode, c.pts, w, upZ) : part(c.pts, w, false, false, { su, minU: c.minU, rw: c.rw, cw: c.cw }); t.w = w; return t; });
+    } else {
+      parts = G.map(({ g, rot, dx }, k) => { const pts = P[k]; if (!pts.length) return null;
+        const t = isZ(g) ? zoomed(g.mode, pts, W, upZ) : part(pts, W, rot, rot && dx !== D, null, 1.5); t.w = W; return t; }).filter(Boolean);
+      if (D < 0) parts.reverse();
+    }
+    const chip = c => { if (c.p.note) return `<div class="chip dn" style="left:${c.left.toFixed(1)}px;top:${c.top.toFixed(1)}px"><span>${esc(c.p.name)}</span></div>`;
+      const f = fmt(T.times[c.p.i]);
       if (c.p.sk) return `<div class="chip sk${c.cls ? ' ' + c.cls : ''}" data-i="${base + c.p.i}" style="left:${c.left.toFixed(1)}px;top:${c.top.toFixed(1)}px">${c.num ? `<i class="nb">${c.num}</i>` : ''}<b>${esc(S.str.noStop)}</b><span>${esc(c.p.name)}</span></div>`;
       return `<div class="chip${c.cls ? ' ' + c.cls : ''}${c.p.sw ? ' hs' : ''}${!base && c.p.i === T.origin ? ' o' : ''}" data-i="${base + c.p.i}" data-plan="${f.t} ${f.ap}" style="left:${c.left.toFixed(1)}px;top:${c.top.toFixed(1)}px">${c.num ? `<i class="nb">${c.num}</i>` : ''}<b>${f.t}${f.ap !== a0 ? `<small>${f.ap}</small>` : ''}</b><span>${sa.some(x => x.at === st.stations[c.p.i].name) ? HAT : ''}${esc(c.p.name)}</span>${c.p.sw ? `<em class="sw">${esc(S.str.santaShort || 'Santa')} ${esc(c.p.sw)}</em>` : ''}</div>`; };
     // track next to a skipped stop: [child station index] whose stored "trk" runs from its parent
@@ -595,16 +639,26 @@
       return `<svg class="skt" viewBox="0 0 746.302 1296.9548" width="746.302" height="1296.9548" style="${t.img}${t.zoom ? ';height:' + (t.zh).toFixed(1) + 'px' : ''}">` +
         L.map(pts => `<polyline points="${pts.map(q => q.join(',')).join(' ')}"/>`).join('') +
         used.map(g => t.zoom ? g.i : g.m).filter(Boolean).map(pts => { const P = pts.map(q => q.join(',')).join(' '); return `<polyline class="oe" points="${P}"/><polyline class="on" points="${P}"/>`; }).join('') + '</svg>'; };
-    const t0 = S.tn; S.tn += parts.length; parts.forEach((t, k) => t.chips.forEach(c => { S.pos[base + c.p.i] = { t: t0 + k, x: c.sx, y: c.sy }; }));
-    const html = parts.map((t, k) => `<div class="tile" data-t="${t0 + k}" style="height:${t.h.toFixed(0)}px${desk ? `;width:${t.w}px${t.area ? ';grid-area:' + t.area : ''}` : ''}" aria-hidden="true">
+    const t0 = S.tn; S.tn += parts.length; parts.forEach((t, k) => t.chips.forEach(c => { if (!c.p.note) S.pos[base + c.p.i] = { t: t0 + k, x: c.sx, y: c.sy }; }));
+    const html = parts.map((t, k) => `<div class="tile${t.pos ? ' ins' : ''}" data-t="${t0 + k}" style="height:${t.h.toFixed(0)}px${desk ? `;width:${t.w}px${t.pos ? `;left:${t.pos.l}px;top:${t.pos.t}px` : ''}` : ''}" aria-hidden="true">
       <img alt="" src="${img}" style="${t.img}">${skt(t)}
       ${t.tag ? `<div class="zoom">${t.tag}</div>` : ''}
       ${t.listTop ? `<div class="lbg" style="top:${t.listTop.toFixed(0)}px"></div>` : ''}
       ${t.lines ? `<svg class="ldr" width="${t.w || W}" height="${t.h.toFixed(0)}">${t.lines}</svg>` : ''}
-      ${t.chips.map(c => (c.dot ? `<i class="dot${!base && c.p.i === T.origin ? ' o' : ''}${c.p.sk ? ' sk' : ''}" style="left:${c.sx.toFixed(1)}px;top:${c.sy.toFixed(1)}px"></i>` : '') +
-        (c.badge ? `<i class="nb map${c.p.sk ? ' sk' : ''}" style="left:${c.sx.toFixed(1)}px;top:${c.sy.toFixed(1)}px">${c.num}</i>` : '') + chip(c)).join('')}</div>`);
-    return `<div class="sr">Map of the route. The same stops and times are in the list below.</div><div class="parts${desk ? ' d-' + desk : ''}"${desk === 'grid' ? ` style="grid-template-columns:${aW}px ${zW}px"` : ''}>` +
-      html.join(`<div class="bar" aria-hidden="true">${esc(S.str.continues)}</div>`) + '</div>';
+      ${t.chips.map(c => (c.dot ? `<i class="dot${!base && c.p.i === T.origin ? ' o' : ''}${c.p.sk ? ' sk' : ''}" data-i="${base + c.p.i}" style="left:${c.sx.toFixed(1)}px;top:${c.sy.toFixed(1)}px"></i>` : '') +
+        (c.badge ? `<i class="nb map${c.p.sk ? ' sk' : ''}" data-i="${base + c.p.i}" style="left:${c.sx.toFixed(1)}px;top:${c.sy.toFixed(1)}px">${c.num}</i>` : '') + chip(c)).join('')}</div>`);
+    let body = html.join(`<div class="bar" aria-hidden="true">${esc(S.str.continues)}</div>`);
+    if (C) {   // columns read like a newspaper: a small heading each, and where the trip goes on at the column ends (direction of travel)
+      const s = S.str, pos = i => T.order.includes(i) ? T.order.indexOf(i) : T.skipPos[i] ?? 1e9, first = c => Math.min(...c.pts.map(p => pos(p.i)));
+      const ord = C.map((c, k) => k).sort((a, b) => first(C[a]) - first(C[b])), lastLeg = base / 1000 === legsOf(S.cur.run).length - 1;
+      const nm = i => st.stations[i].shortName || st.stations[i].name, ttl = k => C[k].g.title || '', N = [];
+      ord.forEach((k, j) => { const n = N[k] = {}, nx = ord[j + 1], pv = ord[j - 1];
+        n.s = j ? `${D > 0 ? '↓' : '↑'} ${s.colFrom.replace('{name}', ttl(pv)).replace('{n}', pv + 1)}` : base ? '' : s.colStart.replace('{stop}', nm(T.origin));
+        n.e = nx != null ? (nx > k ? `${s.colNext.replace('{n}', nx + 1)} →` : `← ${s.colNext.replace('{n}', nx + 1)}`) : lastLeg ? s.colEnd.replace('{stop}', nm(T.dest)) : ''; });
+      const cn = x => x ? `<p class="cn">${esc(x)}</p>` : '<p class="cn"></p>';
+      body = html.map((h, k) => `<div class="col" style="min-width:${parts[k].w}px"><div class="colh" aria-hidden="true">${k + 1}${ttl(k) ? ' · ' + esc(ttl(k)) : ''}</div>${cn(D > 0 ? N[k].s : N[k].e)}${h}${cn(D > 0 ? N[k].e : N[k].s)}</div>`).join('');
+    }
+    return `<div class="sr">Map of the route. The same stops and times are in the list below.</div><div class="parts${desk ? ' d-' + desk : ''}"${boxH ? ` style="height:${Math.ceil(boxH)}px"` : ''}>` + body + '</div>';
   }
 
   const MAG = '<svg width="14" height="14" viewBox="0 0 14 14"><circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.3 9.3L13 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -628,31 +682,32 @@
     pts.forEach(p => { p.u = !rot ? p.mx : ccw ? p.my : -p.my; p.v = !rot ? p.my : ccw ? -p.mx : p.mx; });
     const us = pts.map(p => p.u), vs = pts.map(p => p.v), minU = sh ? sh.minU : Math.min(...us), minV = Math.min(...vs);
     const rw = sh ? sh.rw : Math.max(Math.max(...us) - minU, 1), rh = Math.max(Math.max(...vs) - minV, 1);
-    const cw = sh ? sh.cw : Math.max(...pts.map(p => est(p.name, p.sk))), ML = 22, MR = cw + 24;
+    // p.hide: frames the map, no time here (desktop Blue: its Downtown inset has them); p.note: a plain label, no dot (that "Downtown")
+    const vis = pts.filter(p => !p.hide && !p.note), cw = sh ? sh.cw : Math.max(...vis.map(p => est(p.name, p.sk))), ML = 22, MR = cw + 24;
     const su = sh ? sh.su : Math.min(Math.max(W - ML - MR, 40) / rw, cap);
     // stretch lengthwise so stops that sit one above the other get a chip's height of room
-    const byV = [...pts].sort((a, b) => a.v - b.v); let need = 0;
-    for (let k = 1; k < byV.length; k++) { const dv = byV[k].v - byV[k - 1].v, du = Math.abs(byV[k].u - byV[k - 1].u) * su;
+    const byV = [...pts].sort((a, b) => a.v - b.v), vV = byV.filter(p => !p.hide && !p.note); let need = 0;
+    for (let k = 1; k < vV.length; k++) { const dv = vV[k].v - vV[k - 1].v, du = Math.abs(vV[k].u - vV[k - 1].u) * su;
       if (dv > .5 && du < cw) need = Math.max(need, (CH + GAP) / dv); }
-    const sv = Math.max(su * .6, Math.min(Math.max(need, su * .6), su * 2.6, 4));
+    const sv = sh && sh.sv ? sh.sv : Math.max(su * .6, Math.min(Math.max(need, su * .6), su * 2.6, 4));   // sh.sv: one scale shared by desktop columns
     const U0 = minU - (ML + (W - ML - MR - rw * su) / 2) / su, V0 = minV - (rot ? 52 : 30) / sv;
     const place = [], dots = pts.map(p => ({ x: (p.u - U0) * su, y: (p.v - V0) * sv }));
     const hit = (b, self) => place.some(c => !(b.r + 4 <= c.l || c.r + 4 <= b.l || b.b + 4 <= c.t || c.b + 4 <= b.t)) ||
       dots.some((d, k) => k !== self && d.x > b.l - 7 && d.x < b.r + 7 && d.y > b.t - 7 && d.y < b.b + 7);
     const chips = []; let lines = '', bottom = rh * sv + 60;
-    byV.forEach(p => {
-      const k = pts.indexOf(p), sx = dots[k].x, sy = dots[k].y, w = (est(p.name, p.sk) + (p.xl || 0)) + 8;
+    byV.forEach(p => { if (p.hide) return;
+      const k = pts.indexOf(p), sx = dots[k].x, sy = dots[k].y, w = p.note ? p.name.length * 8 + 20 : (est(p.name, p.sk) + (p.xl || 0)) + 8;
       const box = (l, t) => ({ l, t, r: l + w, b: t + CH });
       let b = box(sx + 12, sy - CH / 2), lead = false;
       if (b.r > W - 4 || hit(b, k)) { const L = box(sx - 12 - w, sy - CH / 2); if (L.l >= 4 && !hit(L, k)) b = L; else {
         b = box(Math.min(sx + 12, W - 4 - w), sy - CH / 2); while (hit(b, k)) b = box(b.l, b.t + 4); lead = true; } }
       place.push(b); bottom = Math.max(bottom, b.b + 12);
       if (lead) lines += `<path d="M${sx.toFixed(1)} ${sy.toFixed(1)}V${(b.t + CH / 2).toFixed(1)}H${b.l}"/>`;
-      chips.push({ p, sx, sy, left: b.l, top: b.t, cls: '', dot: true });
+      chips.push({ p, sx, sy, left: b.l, top: b.t, cls: '', dot: !p.note });
     });
     const img = rot ? `left:0;top:0;transform-origin:0 0;transform:translate(${(-U0 * su).toFixed(1)}px,${(-V0 * sv).toFixed(1)}px) scale(${su.toFixed(3)},${sv.toFixed(3)}) rotate(${ccw ? -90 : 90}deg)`
                     : `left:0;top:0;transform-origin:0 0;transform:translate(${(-U0 * su).toFixed(1)}px,${(-V0 * sv).toFixed(1)}px) scale(${su.toFixed(3)},${sv.toFixed(3)})`;
-    return { h: bottom, chips, lines, img, tag: '' };
+    return { h: bottom, chips, lines, img, tag: '', dots, boxes: place, sv };
   }
 
   // ---------- MVP2: where is the train? ----------
@@ -946,6 +1001,8 @@
         c._v = key; c.dataset.st = mins || st === 'live' || st === 'est' ? 'min' : st; c.classList.toggle('nx', !!nx); c.classList.toggle('est', st === 'est'); c.classList.toggle('old', false); el.innerHTML = h; moved = true; });
       document.querySelectorAll('.stops li[data-i]').forEach(li => { const i = +li.dataset.i, t = T.times[i], el = li.querySelector('b'); if (t == null || !el || jx[i] == null || li.classList.contains('sk')) return;
         if (li._b0 == null) li._b0 = el.innerHTML;
+        li.classList.toggle('nx', !!(mt && !lost && jx[i] === nxj));   // desktop list: the next stop's time on the dark tile (as on the map)
+        if (li.classList.contains('nx') && !li._nx) { li._nx = 1; const b = li.closest('.dk .stops'); if (b && !b._u) b.scrollTo({ top: li.offsetTop - b.clientHeight / 3 }); }   // the list follows the train until the user scrolls it
         const [st, h] = cell(jx[i], t, li._b0, true), key = st + h; if (li._v === key) return;
         li._v = key; li.dataset.st = st; li.classList.toggle('est', st === 'est'); el.innerHTML = h; });
       if (moved) fitChips();

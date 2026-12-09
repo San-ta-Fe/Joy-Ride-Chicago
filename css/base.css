@@ -467,13 +467,6 @@ a.ticket:active { transform: scale(.98); }
 .stub .vb { padding: 0 6px; text-align: center; font: 700 15px/1.15 var(--f-head); }
 .stub .arw { width: 26px; height: 18px; margin: 6px 0; }
 .stub .ln { font: 700 11px/1 var(--f-mono); letter-spacing: .08em; opacity: .85; }
-/* desktop Blue/Pink (Dec 9): parts upright; Pink in one row, Blue as a U like the real map (west left, Loop right) */
-@media (min-width: 900px) {
-  .parts.d-row { flex-wrap: nowrap; gap: 20px; }
-  .parts.d-grid { display: grid; grid-template-areas: "a c" "b b"; column-gap: 20px; row-gap: 16px; align-items: start; }
-  .parts.d-grid .tile[style*="grid-area:c"] { align-self: center; }
-  .parts.d-grid .tile[style*="grid-area:b"] { justify-self: start; }   /* Forest Park part: full width under the O'Hare part and the Loop */
-}
 /* Dec 9 feedback: predicted times on the map are minutes everywhere; our own estimate hatched; next stop under 1 min = its name only */
 .chip[data-st="min"] b:empty { display: none; }
 .chip.est[data-st="min"] b { font-style: italic; background-image: repeating-linear-gradient(135deg, rgba(var(--hatch), .12) 0 3px, transparent 3px 7px); }
@@ -517,3 +510,41 @@ a.ticket:active { transform: scale(.98); }
 @media (max-width: 380px) { #dock .l2 { font-size: 20px; } }
 @media (min-width: 900px) { #dock { padding-left: max(var(--gutter), calc((100vw - 1160px) / 2)); padding-right: max(var(--gutter), calc((100vw - 1160px) / 2)); } }
 .p2 .tiles { padding-bottom: 40px; }
+
+/* ---------- desktop trip page (900px+, Dec 9 handoff docs/research/2026-12-09-desktop-layout-handoff.md) ----------
+   two columns: left = the same #dock as on phones, the notes and the stop list (travel order, scrolls on its own); right = the map only */
+.dk .colh, .dk .cn, .dk .ring { display: none; }
+@media (min-width: 900px) {
+  :root[data-page="2"] .rule { display: none; }
+  .wrap.p2.dk { display: grid; grid-template-columns: var(--dk) minmax(0, 1fr); column-gap: 28px; align-items: start; max-width: 1440px; margin: 0 auto; padding: 0 24px 0 0; }
+  .dk .lcol { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); }
+  .dk #dock { position: static; padding: 10px 16px 14px 20px; }
+  .dk .side { padding: 0 16px 0 20px; }
+  .dk .side .meta { margin: 10px 0 0; }
+  .dk .side .meta:empty { display: none; }
+  .dk .lcol .stops { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 6px 0 0; padding: 0 12px 24px 16px; }
+  .dk .lcol .stops summary { display: none; }
+  .dk .stops li { align-items: center; min-height: 44px; box-sizing: border-box; padding: 6px 6px; cursor: pointer; }
+  .dk .stops li b { padding: 3px 6px; border-radius: 3px; font: 700 15px var(--f-mono); font-variant-numeric: tabular-nums; }
+  /* only the next stop's time on the dark tile (live); with no live train, the first stop's (not on past trips) */
+  .dk .stops li.nx b, .dk:not(.past) .stops ol:not(:has(.nx)) li[data-o]:not([data-st="past"]) b { background: var(--ink); color: var(--bg); }
+  .dk .stops li:hover, .dk .stops li.hi { background: var(--tk, rgba(0,0,0,.05)); }
+  .dk .tiles { padding: 16px 0 40px; }
+  .dk .tile .dot, .dk .tile .chip, .dk .tile .nb.map { cursor: pointer; }
+  .dk .ring { display: block; position: absolute; z-index: 7; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; box-shadow: 0 0 0 3px var(--ink), 0 0 0 6px var(--bg); pointer-events: none; }
+  .dk .parts { gap: 20px; }
+  /* Blue: the whole line as one map, the Downtown inset in its empty lower-left corner */
+  .dk .parts.d-piece { display: block; position: relative; }
+  .dk .parts.d-piece .tile.ins { position: absolute; box-shadow: 0 0 0 2px var(--perf); }
+  .chip.dn { box-shadow: none; background: none; }
+  .chip.dn span { padding: 0 2px; background: none; color: var(--muted); font: 700 13px/26px var(--f-mono); letter-spacing: .06em; text-transform: uppercase; }
+  /* Pink: the main stretch in one wide row, the Loop enlarged under it */
+  .dk .parts.d-row { display: flex; flex-direction: column; align-items: flex-start; }
+  /* Red, Purple: one column per stretch, north first, a small heading each and where the trip goes on at the ends */
+  .dk .parts.d-columns { display: flex; flex-wrap: nowrap; align-items: flex-start; }
+  .dk .col { flex: none; }
+  .dk .colh { display: block; margin: 0 0 4px; font: 700 13px/1.2 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink); }
+  .dk .cn { display: block; min-height: 18px; margin: 2px 0; font: 700 13px/1.3 var(--f-mono); color: var(--muted); white-space: nowrap; }
+  .dk .stops .lt { display: none; }   /* the bar above already says how late it runs: one loud line */
+  .dk .col .tile { max-width: none; }
+}
