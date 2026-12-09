@@ -922,6 +922,13 @@
       let eta = O.filter(i => !T.info[i].sk && act(i) > m).map(i => mk(i, act(i), '0'));
       if (p('wrap')) { const end = act(last); eta = eta.concat(O.slice(0, -1).reverse().map((i, k) => mk(i, end + 2 + 2 * k, '0'))); eta.push(eta.shift()); }
       else eta = eta.slice(0, 5);
+      if (p('thru')) {   // thru=N: CTA leaves out our last stop and the next trip's first N stops (Dec 9 Pink: Clinton, then Library)
+        eta = eta.filter(e => e.staNm !== nameOf(last));
+        const nx = S.runs.map(r => { try { return r !== R && r.date === R.date && { c: plan(r).CT }; } catch (x) { return null; } })
+          .find(o => o && o.c.info[o.c.order[0]].cta === nameOf(last) && o.c.times[o.c.order[0]] >= T.times[last]);
+        if (nx) eta = eta.concat(nx.c.order.slice(+p('thru') || 3).slice(0, 3).filter(i => nx.c.times[i] + late + delay > m)
+          .map(i => ({ staNm: nx.c.info[i].cta, arrT: iso(R.date, nx.c.times[i] + late + delay), isApp: '0', isSch: '0', isDly: '0', isFlt: '0', rt: FULL(R.line), destNm: '54th/Cermak' })));
+      }
       return res({ ok: true, eta });
     }
     // ?live=replay&log=<JSON from the Worker's /admin/log ... &format=json>: plays recorded CTA answers back at the page's clock (?now=, ?speed=)
@@ -978,6 +985,22 @@
 
     // relay answer -> {fix} for this trip, or {why} it can't be used. Stops are sorted by time and matched to the trip in order;
     // anything past our last stop (CTA often lists the return trip) is dropped.
+    // CTA sometimes leaves stops out (Dec 9: Pink Ashland 2 min, Morgan 4, Clinton 5, then Library 15; no Clark/Lake or Wabash stops).
+    // e = a listed stop past our route, a = our last known stop {j, t}. If a later trip of the same train starts at our last stop and
+    // reaches e, and CTA's times leave room to get there through our last stop, the train passes it: its time, spread on the timetable
+    // between a and e. Else null = a real skip (Dec 5: Brown went Mart -> Wells in 3 min, no Clark/Lake).
+    function thru(a, e) {
+      const O = T.order, L = O.length - 1, lv = liveOf(R), P = j => T.times[O[j]]; if (!lv || !a || a.j > L) return null;
+      let span = null, bt = 1e9;
+      for (const x of S.runs) { const l = x !== R && x.date === R.date && liveOf(x); if (!l || l.run !== lv.run) continue;
+        let c; try { c = plan(x).CT; } catch (_) { continue; } const st = c.times[c.order[0]];
+        if (st < P(0) || st >= bt || c.info[c.order[0]].cta !== nameOf(O[L])) continue;
+        const i = c.order.find(i => c.info[i].cta === e.staNm); if (i != null) { span = c.times[i] - st; bt = st; } }
+      if (span == null) return null;
+      if (a.j === L) return a.gap && a.t < e.t ? a.t : null;              // our own estimate there from an earlier answer: keep it
+      const ours = P(L) - P(a.j); if (e.t - a.t < ours + span / 2) return null;   // no time to go through our last stop
+      return a.t + (e.t - a.t) * ours / Math.max(ours + span, .1);
+    }
     function digest(s) {
       if (!s || !s.ok || !s.eta || !s.eta.length) return { why: (s && s.err) || 'none' };
       // CTA shows the train somewhere else: if that fits a later trip on the same run that should have started, this one is over
@@ -1004,12 +1027,19 @@
           return !fix && T.times[O[O.length - 1]] + (d || 0) > minOf(now()) ? { why: 'est', delay: d || 0 } : { why: 'handoff' };
         } }
       // live near our end and the soonest stop is off our route: the train has left it (it may skip our last stop: tonight's 5:50 went Mart -> Wells, not Clark/Lake)
-      if (fix && fix.k >= O.length - 3 && !idx[use[0].staNm]) return { why: 'handoff' };
+      // ...unless that stop is on the same train's next trip from our last stop and CTA just left our last stop out (Dec 9 Pink): still
+      // due there by the timetable between our last known time and that stop = next stop; already past it = completed there
+      if (fix && fix.k >= O.length - 3 && !idx[use[0].staNm]) {
+        const L = O.length - 1, tL = thru(fix.eta[0], use[0]); if (tL == null) return { why: 'handoff' };
+        if (tL <= minOf(now()) - (+s.ageSec || 0) / 60) return { why: 'handoff', thru: true };
+        return { fix: { k: L, eta: [Object.assign({}, use[0], { staNm: nameOf(O[L]), t: tL, j: L, isApp: '0', gap: true })], delay: Math.round(tL - T.times[O[L]]), sch: false, skip: false,
+          app: false, dly: false, ageSec: +s.ageSec || 0, recv: now().getTime() } };
+      }
       // once the list leaves our route, the rest is the train's next trip (other lines reuse names: Brown and Orange both have Western, Kedzie)
       const f1 = use.findIndex(e => idx[e.staNm]), cut = f1 < 0 ? -1 : use.findIndex((e, k) => k > f1 && !idx[e.staNm]);
       // ...but leaving it 3+ stops before our end means the train is going elsewhere (tonight it touched the Loop, then turned back to Kimball, not Midway)
       if (cut > 0 && Math.max(...idx[use[cut - 1].staNm]) < O.length - 3) return off();
-      if (cut > 0) use.length = cut;
+      const offE = cut > 0 ? use[cut] : null; if (cut > 0) use.length = cut;
       // not locked on yet and our stops come up in reverse order: the train is still heading toward our first stop
       const on = use.filter(e => idx[e.staNm]);
       if (!fix && on.length > 1 && Math.min(...idx[on[0].staNm]) > Math.max(...idx[on[1].staNm])) return off();
@@ -1024,6 +1054,9 @@
       // not live yet and CTA's times say the train reaches our first stop later (e.g. still on the previous trip's route): wait
       if (!fix && kept[0].j > 0 && kept[0].t - (T.times[O[kept[0].j]] - T.times[O[0]]) > minOf(now()) + 5) return { why: 'early' };
       if (fix && kept[0].j < fix.k - 1) return { why: 'stop' };            // would jump back 2+ stops: ignore this answer
+      // CTA left our last stops out but lists a later one on the same train's next trip from our last stop: it passes through, not a skip
+      const tL = offE && kept[kept.length - 1].j < O.length - 1 ? thru(kept[kept.length - 1], offE) : null;
+      if (tL != null) kept.push(Object.assign({}, offE, { staNm: nameOf(O[O.length - 1]), t: tL, j: O.length - 1, isApp: '0', gap: true }));
       const lk = kept[kept.length - 1], dl = Math.round(lk.t - T.times[O[lk.j]]);
       if (laterFits(s)) return { why: 'later' };
       // CTA's path leaves our route before our last stop (never listed): the train will skip it
@@ -1035,6 +1068,9 @@
     function timeline(f) {
       const O = T.order, P = j => T.times[O[j]], tl = O.map((_, j) => P(j) + f.delay);
       f.eta.forEach(e => { tl[e.j] = e.t; });
+      // stops CTA left out between two it listed: spread that gap on the timetable (Dec 9: Clinton 5 min, then Library 15)
+      for (let n = 1; n < f.eta.length; n++) { const p = f.eta[n - 1], q = f.eta[n], sp = P(q.j) - P(p.j);
+        for (let j = p.j + 1; j < q.j; j++) tl[j] = p.t + (q.t - p.t) * (sp > 0 ? (P(j) - P(p.j)) / sp : (j - p.j) / (q.j - p.j)); }
       for (let j = f.k - 1; j >= 0; j--) tl[j] = tl[f.k] - (P(f.k) - P(j));
       for (let j = 1; j < tl.length; j++) tl[j] = Math.max(tl[j], tl[j - 1]);
       return tl;
@@ -1235,7 +1271,7 @@
         d = { why: 'later' }; lastDelay = r; endJ = -1; } }               // passings stop short of our last stop: over, last stop not confirmed
       // left our route near the end before CTA's time for our last stop: it skipped it (Dec 5's 5:50 went Mart -> Wells, not Clark/Lake)
       else if (d.why === 'handoff' && fix && !fix.sch && !arrived) { const tl = timeline(fix), L = T.order.length - 1;
-        endJ = fix.skip ? fix.eta[fix.eta.length - 1].j : minOf(now()) < tl[L] - 1 ? Math.max(fix.k - 1, 0) : null; }
+        endJ = fix.skip ? fix.eta[fix.eta.length - 1].j : !d.thru && minOf(now()) < tl[L] - 1 ? Math.max(fix.k - 1, 0) : null; }
       if (R !== run) return; if (!['net', 'cta'].includes(d.why)) lastWhy = d.why || null;   // short errors don't change what we know
       // no usable answer yet, but CTA's passings show the train on our stops in the past 90 min: hollow icon there, "Passed <stop>"
       const wasPass = !!pass; pass = !d.fix && !fix && !everLive && !['est', 'later', 'handoff'].includes(d.why) ? await ranRecent(R) : null;
