@@ -657,6 +657,11 @@
     sc.hidden = !late || left; sc.innerHTML = late && !left ? `${f0.t} ${f0.ap.toLowerCase()}<span class="sr"> ${esc(S.str.scheduled)}</span>` : ''; syncL2();
   }
 
+  // passed track: a stretch mutes once the stop at its far end has receded (chip data-st="past")
+  function syncPs() {
+    const gone = new Set([...document.querySelectorAll('.chip[data-st="past"]')].map(c => c.dataset.i));
+    document.querySelectorAll('.skt .ps').forEach(l => l.classList.toggle('gone', gone.has(l.dataset.i)));
+  }
   // After render: measure real chip widths and keep every chip inside its tile.
   function fitChips() {
     document.querySelectorAll('.tile').forEach(t => {
@@ -747,10 +752,15 @@
     (T.skip || []).forEach(j => { const a = st.stations[j], b = st.stations[j + 1];
       if (a.trk && !segs.includes(a.trk)) segs.push(a.trk); if (b && (b.prev ?? j) === j && b.trk && !segs.includes(b.trk)) segs.push(b.trk); });
     const lt = st.linkTrk || {}, used = (T.links || []).map(([a, b]) => lt[a + '-' + b] || lt[b + '-' + a]).filter(Boolean);
-    const skt = t => { const L = segs.map(g => t.zoom ? g.i : g.m).filter(Boolean); if (!L.length) return '';
+    // passed track (Dec 9 feedback): each stretch between two stops in a muted line colour once the train has passed its later stop (syncPs)
+    const pcs = []; T.order.forEach((j, k) => { if (!k) return; const i = T.order[k - 1], a = st.stations[i], b = st.stations[j];
+      const g = (b.prev ?? j - 1) === i ? b.trk : (a.prev ?? i - 1) === j ? a.trk : lt[i + '-' + j] || lt[j + '-' + i];
+      if (g && !segs.includes(g)) pcs.push([base + j, g]); });
+    const skt = t => { const L = segs.map(g => t.zoom ? g.i : g.m).filter(Boolean), PS = pcs.map(([k, g]) => [k, t.zoom ? g.i : g.m]).filter(x => x[1]); if (!L.length && !PS.length) return '';
       return `<svg class="skt" viewBox="0 0 746.302 1296.9548" width="746.302" height="1296.9548" style="${t.img}${t.zoom ? ';height:' + (t.zh).toFixed(1) + 'px' : ''}">` +
         L.map(pts => `<polyline points="${pts.map(q => q.join(',')).join(' ')}"/>`).join('') +
-        used.map(g => t.zoom ? g.i : g.m).filter(Boolean).map(pts => { const P = pts.map(q => q.join(',')).join(' '); return `<polyline class="oe" points="${P}"/><polyline class="on" points="${P}"/>`; }).join('') + '</svg>'; };
+        used.map(g => t.zoom ? g.i : g.m).filter(Boolean).map(pts => { const P = pts.map(q => q.join(',')).join(' '); return `<polyline class="oe" points="${P}"/><polyline class="on" points="${P}"/>`; }).join('') +
+        PS.map(([k, pts]) => `<polyline class="ps" data-i="${k}" points="${pts.map(q => q.join(',')).join(' ')}"/>`).join('') + '</svg>'; };
     const t0 = S.tn; S.tn += parts.length; parts.forEach((t, k) => t.chips.forEach(c => { if (!c.p.note) S.pos[base + c.p.i] = { t: t0 + k, x: c.sx, y: c.sy }; }));
     const html = parts.map((t, k) => `<div class="tile${t.pos ? ' ins' : ''}" data-t="${t0 + k}" style="height:${t.h.toFixed(0)}px${desk ? `;width:${t.w}px${t.pos ? `;left:${t.pos.l}px;top:${t.pos.t}px` : ''}` : ''}" aria-hidden="true">
       <img alt="" src="${img}" style="${t.img}">${skt(t)}
@@ -1111,6 +1121,7 @@
         else if (mins) h = h ? `<i class="lv">${h}</i>` : '';
         const key = st + h + dim + nx; if (c._v === key) return;
         c._v = key; c.dataset.st = mins || st === 'live' || st === 'est' ? 'min' : st; c.classList.toggle('nx', !!nx); c.classList.toggle('est', st === 'est'); c.classList.toggle('old', false); el.innerHTML = h; moved = true; });
+      if (moved) syncPs();
       document.querySelectorAll('.stops li[data-i]').forEach(li => { const i = +li.dataset.i, t = T.times[i], el = li.querySelector('b'); if (t == null || !el || jx[i] == null || li.classList.contains('sk')) return;
         if (li._b0 == null) li._b0 = el.innerHTML;
         li.classList.toggle('nx', !!(mt && !lost && jx[i] === nxj));   // desktop list: the next stop's time on the dark tile (as on the map)
