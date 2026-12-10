@@ -728,7 +728,9 @@
       const idx = []; for (let i = g.stations[0]; i <= g.stations[1]; i++) if (on.has(i)) idx.push(i);
       const ok = i => T.order.includes(i) ? T.order.indexOf(i) : T.skipPos[i];
       if (g.mode === 'numbered') idx.sort((x, y) => ok(x) - ok(y));
-      return idx.map(i => { const p = st.stations[i]; const sw = sa.find(x => x.at === p.name && x.range); return { i, sk: !!skipRule(run, p.name) || (T.skip || []).includes(i), name: p.shortName || p.name, sw: sw ? sw.range : '', xl: sw ? (sw.range.length + 7) * 7.5 + 10 : 0, x: p.x, y: p.y, mx: p.mx ?? p.x, my: p.my ?? p.y }; });
+      return idx.map(i => { const p = st.stations[i]; const sw = sa.find(x => x.at === p.name && x.range); const f = fmt(T.times[i]);
+        return { i, sk: !!skipRule(run, p.name) || (T.skip || []).includes(i), name: p.shortName || p.name, sw: sw ? sw.range : '', xl: sw ? (sw.range.length + 7) * 7.5 + 10 : 0, x: p.x, y: p.y, mx: p.mx ?? p.x, my: p.my ?? p.y,
+          tw: Math.max(run.date === ymd(S.now) ? 64 : 0, 16 + 8.4 * f.t.length + (f.ap !== a0 ? 18 : 0)) }; });   // tw: time width (trip day: room for live "12 min")
     });
     const upZ = D * (T.reversed ? -1 : 1) < 0, isZ = g => g.mode === 'inset' || g.mode === 'numbered';
     let parts, C = null, boxH = 0;
@@ -755,7 +757,7 @@
       C.forEach(c => { const us = c.pts.map(p => p.mx); c.minU = Math.min(...us); c.rw = Math.max(Math.max(...us) - c.minU, 1); c.cw = Math.max(...c.pts.map(p => est(p.name, p.sk) + (p.xl || 0))); c.n = Math.min(...c.pts.map(p => p.my)); });
       C.sort((a, b) => a.n - b.n);   // north first, whichever way the train goes
       // a numbered Loop stays the close-up (as on phones): at one scale its stops sit ~10 px apart
-      const ZW = 260, M = C.filter(c => !(c.z = c.g.mode === 'numbered'));
+      const ZW = 300, M = C.filter(c => !(c.z = c.g.mode === 'numbered'));
       const su = Math.min(Math.max((W - GAPX * (C.length - 1) - (C.length - M.length) * ZW - M.reduce((a, c) => a + 46 + c.cw, 0)) / Math.max(M.reduce((a, c) => a + c.rw, 0), 1), .3), 1.5);
       // one west-east scale for all columns; each column stretches north-south only as far as its own tight stops need
       // (one shared stretch made Red ~2000 px tall: the tightest pair set it for every column)
@@ -769,7 +771,7 @@
       const f = fmt(T.times[c.p.i]);
       if (c.p.sk) return `<div class="chip sk${c.cls ? ' ' + c.cls : ''}" data-i="${base + c.p.i}" style="left:${c.left.toFixed(1)}px;top:${c.top.toFixed(1)}px">${c.num ? `<i class="nb">${c.num}</i>` : ''}<b>${esc(S.str.noStop)}</b><span>${esc(c.p.name)}</span></div>`;
       const my = !!S.pin && run.line === S.pin.line && st.stations[c.p.i].name === S.pin.name;
-      return `<div class="chip${c.cls ? ' ' + c.cls : ''}${c.p.sw ? ' hs' : ''}${!base && c.p.i === T.origin ? ' o' : ''}${my ? ' mine' : ''}"${my ? ` data-ys="${esc(S.str.yourStopTag)}"` : ''} data-i="${base + c.p.i}" data-plan="${f.t} ${f.ap}" style="left:${c.left.toFixed(1)}px;top:${c.top.toFixed(1)}px">${c.num ? `<i class="nb">${c.num}</i>` : ''}<b>${f.t}${f.ap !== a0 ? `<small>${f.ap}</small>` : ''}</b><span>${sa.some(x => x.at === st.stations[c.p.i].name) ? HAT : ''}${esc(c.p.name)}</span>${c.p.sw ? `<em class="sw">${esc(S.str.santaShort || 'Santa')} ${esc(c.p.sw)}</em>` : ''}</div>`; };
+      return `<div class="chip${c.cls ? ' ' + c.cls : ''}${c.p.sw ? ' hs' : ''}${!base && c.p.i === T.origin ? ' o' : ''}${my ? ' mine' : ''}"${my ? ` data-ys="${esc(S.str.yourStopTag)}"` : ''} data-i="${base + c.p.i}" data-plan="${f.t} ${f.ap}" style="left:${c.left.toFixed(1)}px;top:${c.top.toFixed(1)}px">${c.num ? `<i class="nb">${c.num}</i>` : ''}<b>${f.t}${f.ap !== a0 ? `<small>${f.ap}</small>` : ''}</b>${c.t1 ? '' : `<span>${sa.some(x => x.at === st.stations[c.p.i].name) ? HAT : ''}${esc(c.p.name)}</span>${c.p.sw ? `<em class="sw">${esc(S.str.santaShort || 'Santa')} ${esc(c.p.sw)}</em>` : ''}`}</div>`; };
     // track next to a skipped stop: [child station index] whose stored "trk" runs from its parent
     const segs = []; T.order.forEach((i, k) => { const j = T.order[k + 1]; if (j == null) return;
       if (!skipRule(run, st.stations[i].name) && !skipRule(run, st.stations[j].name)) return;
@@ -793,7 +795,7 @@
       ${t.listTop ? `<div class="lbg" style="top:${t.listTop.toFixed(0)}px"></div>` : ''}
       ${t.lines ? `<svg class="ldr" width="${t.w || W}" height="${t.h.toFixed(0)}">${t.lines}</svg>` : ''}
       ${t.chips.map(c => (c.dot ? `<i class="dot${!base && c.p.i === T.origin ? ' o' : ''}${c.p.sk ? ' sk' : ''}" data-i="${base + c.p.i}" style="left:${c.sx.toFixed(1)}px;top:${c.sy.toFixed(1)}px"></i>` : '') +
-        (c.badge ? `<i class="nb map${c.p.sk ? ' sk' : ''}" data-i="${base + c.p.i}" style="left:${c.sx.toFixed(1)}px;top:${c.sy.toFixed(1)}px">${c.num}</i>` : '') + chip(c)).join('')}</div>`);
+        (c.badge ? `<i class="nb map${c.p.sk ? ' sk' : ''}" data-i="${base + c.p.i}" style="left:${(c.bx ?? c.sx).toFixed(1)}px;top:${(c.by ?? c.sy).toFixed(1)}px">${c.num}</i>` : '') + chip(c)).join('')}</div>`);
     let body = html.join(`<div class="bar" aria-hidden="true">${esc(S.str.continues)}</div>`);
     if (C) {   // columns read like a newspaper: a small heading each, and where the trip goes on at the column ends (direction of travel)
       const s = S.str, pos = i => T.order.includes(i) ? T.order.indexOf(i) : T.skipPos[i] ?? 1e9, first = c => Math.min(...c.pts.map(p => pos(p.i)));
@@ -813,13 +815,49 @@
 
   // Downtown zoom (inset of the master map): 'inset' = times beside stops, 'numbered' = numbers on map + list below
   function zoomed(mode, pts, W, upward) {
-    const s = W / 234, x0 = 44, y0 = 966, mh = 284 * s, chips = [];
-    pts.forEach((p, n) => { const sx = (p.x - x0) * s, sy = (p.y - y0) * s;
-      if (mode === 'numbered') chips.push({ p, sx, sy, left: 40, top: mh + 12 + (upward ? pts.length - 1 - n : n) * (CH + 8), cls: 'nl', num: n + 1, badge: true });
+    // numbered: framed a little right and down (x0, pad) so the badges just outside the Loop fit beside the track and under the zoom tag
+    const nb = mode === 'numbered', s = W / 234, x0 = nb ? 51 : 44, y0 = 966, pad = nb ? 10 : 0, mh = 284 * s + pad, chips = [];
+    const X = x => (x - x0) * s, Y = y => (y - y0) * s + pad;
+    pts.forEach((p, n) => { const sx = X(p.x), sy = Y(p.y);
+      if (nb) chips.push({ p, sx, sy, left: 40, top: mh + 12 + (upward ? pts.length - 1 - n : n) * (CH + 8), cls: 'nl', num: n + 1, badge: true });
       else chips.push({ p, sx, sy, left: sx, top: sy, cls: sx + 12 + (est(p.name, p.sk) + (p.xl || 0)) > W - 4 ? 'l' : 'r' }); });
-    const h = mode === 'numbered' ? mh + 12 + pts.length * (CH + 8) + 6 : mh;
-    return { h, chips, zoom: true, zh: 1296.9548 * s, listTop: mode === 'numbered' ? mh : 0, tag: MAG + esc(S.str.inset),
-      img: `left:${(-x0 * s).toFixed(1)}px;top:${(-y0 * s).toFixed(1)}px;width:${(746.302 * s).toFixed(1)}px` };
+    if (nb) loopChips(chips, X, Y, s, W);
+    const h = nb ? mh + 12 + pts.length * (CH + 8) + 6 : mh;
+    return { h, chips, zoom: true, zh: 1296.9548 * s, listTop: nb ? mh : 0, tag: MAG + esc(S.str.inset),
+      img: `left:${(-x0 * s).toFixed(1)}px;top:${(-y0 * s + pad).toFixed(1)}px;width:${(746.302 * s).toFixed(1)}px` };
+  }
+
+  // Loop close-up (Dec 9, docs/research/2026-12-09-loop-labels.md): each numbered stop gets a time chip on the map, on the inside of the
+  // Loop ("Quincy 4:12" where it fits, else "4:12"; the list below keeps names and times), and its badge moves just outside the track so
+  // our line shows. Phones, and desktop close-ups under 380 px: a name only if it fits in half the inside width.
+  const LOOP = { l: 86, r: 251, t: 1015, b: 1205, R: { tl: 0, tr: 30, br: 30, bl: 50 } };   // the Loop's four tracks and its corner radii, master-map units
+  function loopChips(chips, X, Y, s, W) {
+    const hw = 4.5 * s, g = 8.5 * s + 4, iL = X(LOOP.l) + hw + g, iR = X(LOOP.r) - hw - g, iT = Y(LOOP.t) + hw + g, iB = Y(LOOP.b) - hw - g;
+    const lim = W >= 380 ? iR - iL : (iR - iL) / 2, ob = hw + 14;   // ob: badge centre from the track centre (radius 12 + its 2 px ring)
+    const side = p => [['l', Math.abs(p.x - LOOP.l)], ['r', Math.abs(p.x - LOOP.r)], ['t', Math.abs(p.y - LOOP.t)], ['b', Math.abs(p.y - LOOP.b)]].sort((a, b) => a[1] - b[1])[0][0];
+    // hw + g: clear of the whole shared track band (each line is drawn at its own offset in it, e.g. Orange inside Pink on Wabash) and of the stop marker
+    const placed = [], cor = Object.entries(LOOP.R).filter(([, R]) => R).map(([k, R]) => { const rx = k[1] === 'l' ? 1 : -1, ry = k[0] === 't' ? 1 : -1;
+      return { rx, ry, x: X(LOOP[k[1]]) + rx * R * s, y: Y(LOOP[k[0]]) + ry * R * s, r: R * s - hw - g }; });
+    const round = b => cor.some(c => { const x = c.rx > 0 ? b.l : b.l + b.w, y = c.ry > 0 ? b.t : b.t + CH;   // the box corner nearest a rounded Loop corner
+      return (x - c.x) * c.rx < 0 && (y - c.y) * c.ry < 0 && Math.hypot(x - c.x, y - c.y) > c.r; });
+    const hit = (b, self) => b.l < iL - .5 || b.l + b.w > iR + .5 || b.t < iT - .5 || b.t + CH > iB + .5 || round(b) ||
+      placed.some(o => o !== self && !(b.l + b.w + 4 <= o.l || o.l + o.w + 4 <= b.l || b.t + CH + 4 <= o.t || o.t + CH + 4 <= b.t));
+    const spots = (c, w) => { const cl = l => Math.max(iL, Math.min(l, iR - w)), sd = c.sd;   // where a chip of width w can go, best first
+      if (sd === 'l' || sd === 'r') { const out = [];   // left / right: level with the stop, else slid up or down a little, then inward
+        for (let d = 0; d <= 24; d += 4) for (const e of d ? [d, -d] : [0]) for (let v = 0; v <= 24; v += 4) out.push({ l: sd === 'l' ? iL + v : iR - w - v, t: c.sy - CH / 2 + e, w, k: d + 1.5 * v });
+        return out.sort((a, b) => a.k - b.k); }
+      const t = sd === 't' ? iT : iB - CH, out = [];   // top / bottom: centred on the stop, else slid along the track, then inward (clear of round corners)
+      for (let d = 0; d <= w / 2 + 12; d += 4) for (const e of d ? [d, -d] : [0]) for (let v = 0; v <= 48; v += 4) out.push({ l: cl(c.sx - w / 2 + e), t: t + (sd === 't' ? v : -v), w, k: d + 1.5 * v });
+      return out.sort((a, b) => a.k - b.k); };
+    const ls = [];
+    chips.slice().forEach(c => { const sd = c.sd = side(c.p);
+      if (c.p.sk) return;   // skipped: the grey badge stays on its grey stop, no chip
+      c.bx = Math.max(14, Math.min(W - 14, c.sx + (sd === 'l' ? -ob : sd === 'r' ? ob : 0))); c.by = c.sy + (sd === 't' ? -ob : sd === 'b' ? ob : 0);
+      const k = { p: c.p, sx: c.sx, sy: c.sy, sd, t1: true }; k.box = spots(k, c.p.tw).find(b => !hit(b)) || spots(k, c.p.tw)[0]; placed.push(k.box); ls.push(k); });
+    ls.forEach(k => { const w = k.p.tw + 7 * k.p.name.length + 16 + (k.p.xl || 0); if (w > lim) return;   // est(), with this stop's time width
+      const b = spots(k, w).find(b => b.k <= (k.box.k || 0) + 6 && !hit(b, k.box)); if (b) {   // a name only about where its time sits
+        placed[placed.indexOf(k.box)] = b; k.box = b; k.t1 = false; } });
+    ls.forEach(k => chips.push({ p: k.p, sx: k.sx, sy: k.sy, left: k.sd === 'r' ? k.box.l + k.box.w : k.box.l, top: k.box.t, cls: 'lp' + (k.sd === 'r' ? ' ra' : ''), t1: k.t1 }));
   }
 
   // One part of the route. Turned 90 degrees when it is wide (north then points right), stretched lengthwise

@@ -93,6 +93,8 @@ a.ticket:active { transform: scale(.98); }
 .chip.nl b, .chip.nl span { box-shadow: 0 0 0 1.5px var(--perf); }
 .nb { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: 1px 8px 0 -32px; border-radius: 50%; background: var(--ink); color: var(--bg); font: 700 13px/1 var(--f-mono); font-style: normal; }
 .nb.map { position: absolute; z-index: 1; margin: -12px 0 0 -12px; box-shadow: 0 0 0 2px var(--lc); }
+/* Loop close-up: a time chip inside the Loop beside each numbered stop (docs/research/2026-12-09-loop-labels.md); due now = no minutes left, the badge and train show it */
+.chip.lp[data-st="min"]:not(:has(span)):has(> b:empty) { display: none; }
 .lbg { position: absolute; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 2px dashed var(--perf); }
 .ldr { position: absolute; left: 0; top: 0; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
 .stem { position: absolute; width: 3px; background: var(--ink); }
