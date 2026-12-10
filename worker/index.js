@@ -185,6 +185,13 @@ async function logAnswer(env, rn, trips, src, status, ms, raw, note) {
     .bind(at, at, d, rn, trips, src, status, ms, h, note, raw.slice(0, 30000)).run();
 }
 
+// when CTA made the oldest prediction in its answer (prdt, Chicago local) as epoch ms, or null. CTA keeps resending an old prediction with
+// a new tmst (Dec 9: 4:53 answers made 4:45), sometimes mixed with newer ones for later stops, so freshness is judged by the oldest,
+// not by when we asked (time audit F4).
+export const madeMs = eta => { const t = eta.map(e => e.prdt).filter(Boolean).sort()[0]; return t ? chicagoMs(t) : null; };
+// seconds since the prediction was made (prdt), else since CTA answered (tmst); on the server clock
+export const ageOf = (d, nowMs = Date.now()) => Math.max(0, Math.round((nowMs - (d.prdtMs || d.tmstMs)) / 1000));
+
 // one CTA call: logged exactly as received, then reduced to what the app needs
 async function callCTA(env, rn, trips, src) {
   const t0 = Date.now(); let status = 0, raw = '', j = null;
@@ -196,8 +203,8 @@ async function callCTA(env, rn, trips, src) {
   if (status !== 200 || !j) return { ok: false, err: 'cta' };
   const c = j.ctatt || {};
   if (c.errCd && c.errCd !== '0') return { ok: false, err: 'notrun' };          // CTA answers an error when the run is not in service
-  const eta = [].concat(c.eta || []).map(e => ({ staNm: e.staNm, arrT: e.arrT, isApp: e.isApp, isSch: e.isSch, isDly: e.isDly, isFlt: e.isFlt, rt: e.rt, destNm: e.destNm }));
-  return eta.length ? { ok: true, tmstMs: chicagoMs(c.tmst), eta } : { ok: false, err: 'notrun' };
+  const eta = [].concat(c.eta || []).map(e => ({ staNm: e.staNm, arrT: e.arrT, prdt: e.prdt, isApp: e.isApp, isSch: e.isSch, isDly: e.isDly, isFlt: e.isFlt, rt: e.rt, destNm: e.destNm }));
+  return eta.length ? { ok: true, tmstMs: chicagoMs(c.tmst), prdtMs: madeMs(eta), eta } : { ok: false, err: 'notrun' };
 }
 
 // a station that was listed and due, and is gone from the next answer, has been passed
@@ -229,8 +236,8 @@ async function live(url, env) {
   if (!env.CTA_KEY) return J({ ok: false, err: 'nokey' }, 60);
   const trips = runs.filter(r => r.live && r.live.run === run.live.run && r.live.date === run.live.date).map(r => r.id).join(',');
   const d = await fresh(env, run.live.run, trips, 'relay');
-  // age is measured here, on the server clock, so a phone set to another time zone still gets it right
-  return J(d.ok ? { ok: true, ageSec: Math.max(0, Math.round((Date.now() - d.tmstMs) / 1000)), eta: d.eta } : { ok: false, err: d.err }, 10);
+  // age (of CTA's prediction, prdt) is measured here, on the server clock, so a phone set to another time zone still gets it right
+  return J(d.ok ? { ok: true, ageSec: ageOf(d), eta: d.eta } : { ok: false, err: d.err }, 10);
 }
 
 // when the train actually passed each station, worked out from the logged CTA answers (repeat passes kept, unlike the passed table;

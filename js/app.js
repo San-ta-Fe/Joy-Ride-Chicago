@@ -896,12 +896,13 @@
   }
 
   // ---------- MVP2: where is the train? ----------
-  // The relay (Worker /api/live, or ?live=mock) answers {ok, ageSec, eta: [{staNm, arrT, isApp, isSch, isDly, isFlt, rt, destNm}]} or {ok: false, err}.
+  // The relay (Worker /api/live, or ?live=mock) answers {ok, ageSec (age of CTA's prediction, prdt), eta: [{staNm, arrT, prdt, isApp, isSch, isDly, isFlt, rt, destNm}]} or {ok: false, err}.
   // States: plan (timetable) · wait (should have left, no live data yet) · live · stale (LAST SEEN, dead reckoning) · arrived.
   // CTA quirks handled: late starts (nothing until the train runs), lists out of time order or running on into the next trip,
   // the run number changing line at the end of a trip, and gaps of errors (last good answer is kept and aged, never dropped at once).
   const Live = (() => {
     const RT = { red: 'Red', blue: 'Blue', brown: 'Brn', green: 'G', orange: 'Org', purple: 'P', pink: 'Pink', yellow: 'Y' };
+    const FITMIN = 20, FITBY = 15;   // digest(): delays past FITMIN min (early x3) are checked against the train's other trips today (one fitting FITBY+ min better wins)
     const STALE = 120, GIVEUP = 900, WAITMAX = 25, WAITPREV = 15, PREVMAX = 90, WAITLONG = 180, LATE = 2, POLL = 30000;   // WAITLONG: keep waiting while CTA says not in service yet
     let lastProg = 0, rej = 'none', seenT, R, T, fix, lastDelay, est = null, lastWhy = null, arrived, everLive, timer, poll, lastSeg = -1, kindWas;
     // pass: last stop CTA recorded the train passing (page opened mid-trip with no usable answer) {j, t}; endJ: trip over but its last stop
@@ -1008,7 +1009,8 @@
       if (row.status !== 200 || !row.body || typeof row.body !== 'object') return { ok: false, err: 'cta' };
       const c = row.body.ctatt || {}, eta = [].concat(c.eta || []);
       if ((c.errCd && c.errCd !== '0') || !eta.length) return { ok: false, err: 'notrun' };
-      return { ok: true, ageSec: Math.max(0, (minOf(now()) - clk(c.tmst)) * 60), eta };
+      const made = eta.map(e => e.prdt).filter(Boolean).sort()[0] || c.tmst;   // age of CTA's oldest prediction in the answer, as the Worker does (time audit F4)
+      return { ok: true, ageSec: Math.max(0, (minOf(now()) - clk(made)) * 60), eta };
     }
     function fetchSnap() {
       if (navigator.onLine === false) return Promise.resolve({ ok: false, err: 'net' });   // phone offline (also in mock/replay)
@@ -1072,7 +1074,27 @@
       const inf = T.info[O[L]], turn = Math.min(Math.max(all - ours - span, 0), turnAt(inf.line, inf.name));
       return a.t + (all - turn) * ours / Math.max(ours + span, .1);
     }
+    // an answer is this trip's only if no other trip of the same train today fits it far better by time (time audit F2/F3, Dec 9: the 4:53
+    // page opened at 2:55 followed the 3:06 "109 min early"; at 4:47 the finished 3:06 came back "100 min late" on the 4:53's train).
+    // Same stops both ways (Pink) are told apart by order in digest(); this ties the answer to the trip by time.
+    let inFit = false;
     function digest(s) {
+      // how badly a delay fits: trains run very late, hardly ever early, so early counts 3 times (a train 60 min late is not 29 min early
+      // for the trip an hour later: carry-over test, Dec 8)
+      const r = digest1(s), cost = d => d < 0 ? -3 * d : d, dl = r.fix ? cost(r.fix.delay) : null;
+      if (dl == null || dl <= FITMIN || inFit) return r;
+      const lv = liveOf(R); if (!lv) return r;
+      const keep = [R, T, fix, est], t0 = T.times[T.order[0]]; let better = null;
+      inFit = true;
+      try { for (const x of S.runs) {
+        const l = x !== R && x.date === R.date && liveOf(x); if (!l || l.run !== lv.run || l.date !== lv.date) continue;
+        let c; try { c = plan(x).CT; } catch (e) { continue; }
+        R = x; T = c; fix = null; est = null; const d = digest1(s);
+        if (d.fix && cost(d.fix.delay) + FITBY < dl && (!better || cost(d.fix.delay) < better.d)) better = { d: cost(d.fix.delay), later: c.times[c.order[0]] > t0 };
+      } } finally { [R, T, fix, est] = keep; inFit = false; }
+      return !better ? r : better.later ? { why: 'later' } : { why: 'other' };   // a later trip's train: this one is over; an earlier one's: ours hasn't come
+    }
+    function digest1(s) {
       if (!s || !s.ok || !s.eta || !s.eta.length) return { why: (s && s.err) || 'none' };
       // CTA shows the train somewhere else: if that fits a later trip on the same run that should have started, this one is over
       const off = () => laterFits(s) ? { why: 'later' } : { why: 'line' };
@@ -1115,12 +1137,15 @@
       const on = use.filter(e => idx[e.staNm]);
       // ...unless CTA's list goes on past our first stop along our route: those are CTA's own times for this trip before it starts
       // (Dec 9 Pink: the late 4:53, still coming in, listed Clark/Lake 5:25, Washington/Wabash 5:28, Library 5:31 = the 5:15's stops)
-      if (!fix && on.length > 1 && Math.min(...idx[on[0].staNm]) > Math.max(...idx[on[1].staNm])) {
+      // (also while our fix is only CTA's not-left-yet times: the next answer can still list the incoming train's earlier passes first; Dec 9
+      // 3:33 opened at 3:21 went LIVE at 18th 3:22 = the 3:06 coming in, minutes stuck at "1 min", time audit F1)
+      const pre = !fix || fix.sch;
+      if (pre && on.length > 1 && Math.min(...idx[on[0].staNm]) > Math.max(...idx[on[1].staNm])) {
         const o0 = use.findIndex(e => e.staNm === nameOf(O[0])), nx2 = o0 < 0 ? [] : use.slice(o0 + 1, o0 + 3).map(e => (idx[e.staNm] || [])[0]);
         if (!(o0 > 0 && nx2.length === 2 && nx2[0] === 1 && nx2[1] === 2)) return off();
         use.splice(0, o0); use.forEach(e => { e.isSch = '1'; }); }
       // names can repeat on a trip (Blue has two "Western"): take the first occurrence after the last matched stop
-      const kept = [], from = fix ? fix.k - 2 : -1;
+      const kept = [], from = fix && !fix.sch ? fix.k - 2 : -1;
       for (const e of use) {
         const after = kept.length ? kept[kept.length - 1].j : from, j = (idx[e.staNm] || []).find(x => x > after);
         if (j == null) continue;
@@ -1129,10 +1154,10 @@
       if (!kept.length) return { why: 'stop' };
       // standing at our first stop (Dec 9 Pink at 54th/Cermak): before it moves CTA lists from our second stop on, every stop "delayed".
       // The train hasn't left: read it as CTA's not-left-yet estimate (like isSch), so it waits at our first stop instead of going LIVE
-      const dly0 = (!fix || fix.sch) && kept[0].j === 1 && kept[0].isDly === '1'; if (dly0) kept.forEach(e => { e.isSch = '1'; });
+      const dly0 = pre && kept[0].j === 1 && kept[0].isDly === '1'; if (dly0) kept.forEach(e => { e.isSch = '1'; });
       // not live yet and CTA's times say the train reaches our first stop later (e.g. still on the previous trip's route): wait
-      if (!fix && !dly0 && kept[0].j > 0 && kept[0].t - (T.times[O[kept[0].j]] - T.times[O[0]]) > minOf(now()) + 5) return { why: 'early' };
-      if (fix && kept[0].j < fix.k - 1) return { why: 'stop' };            // would jump back 2+ stops: ignore this answer
+      if (pre && !dly0 && kept[0].j > 0 && kept[0].t - (T.times[O[kept[0].j]] - T.times[O[0]]) > minOf(now()) + 5) return { why: 'early' };
+      if (fix && !fix.sch && kept[0].j < fix.k - 1) return { why: 'stop' };            // would jump back 2+ stops: ignore this answer
       // CTA left our last stops out but lists a later one on the same train's next trip from our last stop: it passes through, not a skip
       const tL = offE && kept[kept.length - 1].j < O.length - 1 ? thru(kept[kept.length - 1], offE) : null;
       if (tL != null) kept.push(Object.assign({}, offE, { staNm: nameOf(O[O.length - 1]), t: tL, j: O.length - 1, isApp: '0', gap: true }));
@@ -1216,13 +1241,17 @@
         // passed: one muted time, CTA's recorded passing if any, else the timetable (no strike, no stamp: it recedes)
         const act = seen[j] != null ? seen[j] : lv ? lv[j] : null;   // Dec 9 feedback: once it ran, the scheduled time doesn't matter
         if (j <= gone) return ['past', `${act != null ? `<i class="lv">${tt(act)}</i>` : b0}<i class="sr"> ${esc(S.str.stopPassed || 'passed')}</i>`];
+        // live and fresh: CTA's time for every upcoming stop, the same one the map counts down to (time audit F5: the list kept the
+        // timetable while CTA listed the stop, Kostner 3:09 vs CTA 3:06); 3+ min off the timetable either way: timetable struck beside it
+        const fr = V.kind === 'live' && lv ? (mt && mt[j] != null ? mt[j] : lv[j]) : null;
+        if (fr != null) return ['live', Math.abs(Math.round(fr) - Math.round(t0)) > LATE ? `<s>${b0}</s><i class="lv">${tt(fr)}</i>` : `<i class="lv">${tt(fr)}</i>`];
         if (lv && Math.round(lv[j]) - Math.round(t0) > LATE) return ['live', `<s>${b0}</s><i class="lv">${tt(lv[j])}</i>`];
         if (gs != null && !lv && t0 + gs >= mNow) return ['est', `<s>${b0}</s><i class="lv">~${tt(t0 + gs)}</i>`];
         return ['plan', b0]; };
       // map minutes (Dec 9): while CTA follows the train, every upcoming stop shows minutes from its position ("3 min", a range when shaky),
       // the next stop dark; smoothed so they only count down while it moves. Lost (5+ min without word) or no live data: timetable clock times.
       const lost = V.kind === 'stale' && V.age > LOST;
-      mt = null; if (lv && gone >= -1 && (V.kind === 'live' || V.kind === 'stale')) { const still2 = stoppedLong(); mt = lv.map((t, j) => { const h = held[j]; if (h != null && t > h && !still2) return h; held[j] = t; return t; }); }
+      mt = null; if (lv && gone >= -1 && (V.kind === 'live' || V.kind === 'stale')) { const still2 = stoppedLong(); mt = lv.map((t, j) => { const h = held[j]; if (h != null && t > h && t - h <= 1 && h > mNow && !still2) return h; held[j] = t; return t; }); }   // a held time already gone, or CTA 1+ min later: take CTA's (F1: "1 min" for 40 min)
       shaky = V.age > OLD || !!(fix && fix.dly);
       // the next stop: CTA's while live; once stale, the first stop CTA's last times still put ahead (the ones before it recede like passed)
       let nxj = mt ? (V.kind === 'live' ? fix.k : mt.findIndex((t, j) => j >= fix.k && t > mNow)) : -1; if (mt && nxj < 0) nxj = L;
