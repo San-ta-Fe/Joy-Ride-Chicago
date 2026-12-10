@@ -17,6 +17,22 @@
   const dayLabel = s => { const [y, m, d] = s.split('-').map(Number); const dt = new Date(y, m - 1, d);
     return dt.toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + dt.toLocaleDateString('en-US', { month: 'short' }) + ' ' + d; };
   const longLabel = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }); };
+  // the day a train runs, by the date in Chicago (schedule times are Chicago times; a phone in another zone must not move a train to another day)
+  const chiYmd = d => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d).map(x => [x.type, x.value])); return p.year + '-' + p.month + '-' + p.day; };
+  const addDay = (s, n) => { const [y, m, d] = s.split('-').map(Number); return ymd(new Date(y, m - 1, d + n)); };
+  // day label after a time (docs/research/day-label-handoff.md): TODAY / TOMORROW / FRI DEC 11 (short FRI 11 on narrow screens) + the spoken form
+  function dayTag(date) {
+    const s = S.str, t = chiYmd(S.now), [y, m, d] = date.split('-').map(Number), dt = new Date(y, m - 1, d);
+    if (date === t) return { l: s.today, sh: s.today, a: s.todayA };
+    if (date === addDay(t, 1)) return { l: s.tomorrow, sh: s.tomorrow, a: s.tomorrowA };
+    return { l: dayLabel(date).toUpperCase(), sh: (dt.toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + d).toUpperCase(), a: longLabel(date).replace(/,/g, '') };
+  }
+  // one time line for the stop card and the ticket: big time, AM/PM, day label on the same baseline; aria-label "3:58 PM, today"
+  function timeLine(f, date, cls, extra) {
+    const g = dayTag(date), tx = f.t.replace(/^~/, '');
+    // --ll: the long label's length; CSS shows it only where it fits after AM/PM, else the short one (no resize JS)
+    return `<span class="${cls} tline" aria-label="${esc(tx + ' ' + f.ap + ', ' + g.a)}"><b>${f.t}</b><span class="ad" style="--ll:${g.l.length}"><small>${f.ap}</small><span class="dl" aria-hidden="true"><span class="dl-l">${esc(g.l)}</span><span class="dl-s">${esc(g.sh)}</span></span>${extra || ''}</span></span>`;
+  }
 
   // ---------- skipped stops (data/skips.json) ----------
   // rule: {stations: [...], lines: "all" | [...], from?: "YYYY-MM-DD", to?: "YYYY-MM-DD", note?: "..."}
@@ -177,7 +193,7 @@
     const lfe = past && !lf && ranN >= 5 ? fmt(Math.round(hm(run.depart) + ranN)) : null;   // no passing at the first stop: the timetable + how late it ran, "~" as on its trip page
     const tm = dn || lf || fin || (lfe ? { t: '~' + lfe.t, ap: lfe.ap } : t);
     const inner = `<div class="body">${date}<div class="nx">${pk ? '' : bulb(false)}<small>${esc(pk ? s.parkedAt : dn ? s.completed : lf || past ? s.completed + ' · ' + s.leftLower : fin ? s.schedEnd : go ? s.scheduledAt : s.departs)}</small></div>
-      <div class="when"><b>${tm.t}</b><small>${tm.ap.toLowerCase()}</small>${go ? `<span class="tag run">${esc(s.onTheWay)}</span>` : ''}</div>
+      ${timeLine(tm, run.date, 'when', go ? `<span class="tag run">${esc(s.onTheWay)}</span>` : '')}
       <div class="from">${pk ? `<b>${esc(run.toLabel || dest)}</b>` : route}</div>
       ${pinH}${!go && ranN >= 5 ? `<div class="late">${esc(s.ranLate.replace('{n}', ranN))}</div>` : ''}</div>${santaTag(sa)}
       ${past ? `<span class="stamp" aria-hidden="true">${esc(s.past)}</span>` : ''}${stub(past ? '' : go ? s.stubTrack : s.stubPreview)}`;
@@ -297,17 +313,18 @@
     const s = S.str, p = S.pin;
     if (!p) return `<a class="pickp" href="#pick"><span><small>${esc(s.pickWait)}</small><b>${esc(s.pickStop)}</b></span><i aria-hidden="true">›</i></a>`;
     const L = S.lines[p.line] || { color: '#565A5C', text: '#fff' }, all = passesAt(p), today = ymd(S.now);
-    const ps = all.filter(x => x.run.date === today).concat(all.filter(x => x.run.date > today)).slice(0, Math.max(6, all.filter(x => x.run.date === today).length));
+    const ps = all.filter(x => x.run.date === today).concat(all.filter(x => x.run.date > today));   // every upcoming pass, none collapsed (day label handoff)
     // today's passes in the order the train gets there (Dec 9: the 5:15 waits for the late 4:53 to reach Clark/Lake at 5:25 first)
     const st0 = ps.map(x => passNow(x)), ord = ps.map((x, i) => i).sort((a, b) => ps[a].run.date !== ps[b].run.date ? (ps[a].run.date < ps[b].run.date ? -1 : 1) : ps[a].run.date !== today ? a - b : Math.round(st0[a].t) - Math.round(st0[b].t) || hm(ps[a].run.depart) - hm(ps[b].run.depart) || a - b);   // same minute: the train comes in on its earlier trip first
     ps.splice(0, ps.length, ...ord.map(i => ps[i])); const st = ord.map(i => st0[i]), lastToday = ps.reduce((a, x, i) => x.run.date === today ? i : a, -1);   // "No more today" on today's last pass
     const blocks = ps.map((x, i) => { const n = st[i], f = fmt(Math.round(n.t)), to = x.run.parked ? s.pinParked : s.pinTo.replace('{to}', destOf(x.run));
-      const line = n.k === 'day' ? dayLabel(x.run.date) : n.k === 'sched' ? s.scheduledAt : n.k === 'here' ? s.pinHere.replace('{stop}', p.name)
+      const line = n.k === 'day' || n.k === 'sched' ? s.scheduledAt : n.k === 'here' ? s.pinHere.replace('{stop}', p.name)
         : n.k === 'passed' ? (i === lastToday ? s.pinPassedLast : s.pinPassed)
         : (n.n === 1 ? s.pinLive1 : s.pinLiveN.replace('{n}', n.n)) + (n.late ? ', ' + s.pinLate.replace('{n}', n.late) : '');
-      const tm = n.k === 'here' ? `<b>${esc(s.pinNow)}</b>` : `<b>${n.est ? '~' : ''}${f.t}</b><small>${f.ap}</small>`;
-      return `<a class="pass k-${n.k}" href="#run-${encodeURIComponent(x.run.id)}" aria-label="${esc((n.k === 'here' ? s.pinNow : n.k === 'passed' ? '' : f.t + ' ' + f.ap + ', ') + to + ', ' + line + '. ' + s.allStopsSr)}">
-        <span class="pt"><span class="tm">${tm}</span><span class="pl">${esc(to)} · ${esc(line)}</span></span><span class="pa" aria-hidden="true"><span>${esc(s.allStops)}</span>${ARW}</span></a>`; }).join('');
+      const sch = n.k === 'day' || n.k === 'sched', g = sch ? dayTag(x.run.date) : null;   // scheduled: day label after the time; live / passed cards unchanged
+      const tm = n.k === 'here' ? `<span class="tm"><b>${esc(s.pinNow)}</b></span>` : sch ? timeLine({ t: (n.est ? '~' : '') + f.t, ap: f.ap }, x.run.date, 'tm') : `<span class="tm"><b>${n.est ? '~' : ''}${f.t}</b><small>${f.ap}</small></span>`;
+      return `<a class="pass k-${n.k}" href="#run-${encodeURIComponent(x.run.id)}" aria-label="${esc((n.k === 'here' ? s.pinNow : n.k === 'passed' ? '' : f.t + ' ' + f.ap + ', ') + (g ? g.a + ', ' : '') + to + ', ' + line + '. ' + s.allStopsSr)}">
+        <span class="pt">${tm}<span class="pl">${esc(to)} · ${esc(line)}</span></span><span class="pa" aria-hidden="true"><span>${esc(s.allStops)}</span>${ARW}</span></a>`; }).join('');
     return `<section class="pin" aria-label="${esc(s.yourStop)}" style="--lc:${L.color};--lt:${L.text}"><div class="ph"><h2>${esc(p.name)}<span class="sr"> (${esc(lineNm(p.line))} ${esc(s.lineWord.toLowerCase())})</span></h2><a class="chg" href="#pick">${esc(s.changeStop)}</a></div>
       ${blocks || `<p class="none">${esc(s.pinNone)}</p>`}</section>`;
   }

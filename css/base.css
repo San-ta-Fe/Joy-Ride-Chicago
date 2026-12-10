@@ -606,3 +606,25 @@ a.ticket:active { transform: scale(.98); }
 .chip.mine { overflow: visible; box-shadow: 0 0 0 3px var(--ink); }
 .chip.mine > :first-child { border-radius: 4px 0 0 4px; } .chip.mine > :last-child { border-radius: 0 4px 4px 0; }
 .chip.mine::before { content: attr(data-ys); position: absolute; left: 0; bottom: calc(100% + 4px); padding: 3px 5px; border-radius: 3px; background: var(--ink); color: var(--bg); white-space: nowrap; pointer-events: none; }
+/* one time line for the stop card and the ticket (docs/research/day-label-handoff.md): big time, AM/PM, then the day label
+   (TODAY / TOMORROW / FRI DEC 11) on the time's baseline in the "ALL STOPS" style. The time never shrinks. .ad (AM/PM + label) is
+   a size container: the long label shows only where it fits on the line (its width = --ll characters), else the short one (FRI 11);
+   where even that doesn't fit after AM/PM, the label sits just above AM/PM beside the big time (wrap-reverse), so the card keeps its height */
+:root { --tl-big: 40px; --tl-ap: 15px; --dl-gap: 6px; --dl-ls: .1em; }
+.pass .pt { padding-right: 10px; }   /* room for FRI DEC 11 after a 4-digit time on a 390 px phone */
+.ticket { --tl-big: clamp(34px, 10vw, 40px); }   /* the ticket's size from before: 40px from 400px wide, as the card */
+.ticket .tline, .pass .tline { display: flex; align-items: baseline; align-items: last baseline; gap: 5px; align-self: stretch; white-space: nowrap; }
+.ticket .tline > b, .pass .tline > b { flex: none; font: 700 var(--tl-big)/1 var(--f-mono); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.tline .ad { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap-reverse; align-items: baseline; column-gap: var(--dl-gap); row-gap: 3px; container-type: inline-size; }
+.ticket .tline small, .pass .tline small { font: 700 var(--tl-ap)/1 var(--f-mono); }
+.tline .dl { display: flex; font: 700 13px/1 var(--f-mono); letter-spacing: var(--dl-ls); }
+.tline .dl > span { display: inline-block; overflow: clip; }
+.tline .dl-l { max-width: clamp(0px, (100cqw - 2.31ch - var(--dl-gap) - var(--ll) * (1ch + var(--dl-ls))) * 999, 99em); }
+.tline .dl-s { max-width: clamp(0px, (2.31ch + var(--dl-gap) + var(--ll) * (1ch + var(--dl-ls)) - 100cqw) * 999, 99em); }
+.tline .ad .tag { align-self: center; }
+@media (max-width: 374px) {   /* small phones: a narrower ALL STOPS column (two lines) leaves the time line room */
+  :root { --dl-ls: .06em; }
+  .pass .pt { padding: 14px 8px 14px 12px; }
+  .pass .pa { width: 58px; }
+  .pass .pa span { white-space: normal; text-align: center; line-height: 1.15; }
+}
