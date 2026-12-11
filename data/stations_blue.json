@@ -1,5 +1,6 @@
 {
  "line": "blue",
+ "turnMin": 5,
  "note": "x,y = master map units (inset stations also have mx,my = their place on the main map). offsetMin = minutes from the first station, averaged from CTA Train Tracker predictions (Dec 4 2026, evening); see note_offsets. stretches = the map parts shown on page 2 (keep to 3 or fewer). mode: auto (times beside each stop; the part is turned and/or stretched to fit a phone; add \"rotate\": true/false to force), inset (zoomed Downtown, times beside stops), numbered (zoomed Loop, numbered stops with times listed below). prev = station before this one on a branch.",
  "desktop": "piece",
  "stretches": [
@@ -72,6 +73,7 @@
   },
   {
    "name": "Harlem",
+   "ctaName": "Harlem (O'Hare Branch)",
    "offsetMin": 8,
    "x": 208,
    "y": 400.9,
@@ -220,6 +222,7 @@
   },
   {
    "name": "Western",
+   "ctaName": "Western (O'Hare Branch)",
    "offsetMin": 28,
    "x": 434,
    "y": 594.9,
@@ -573,6 +576,7 @@
   },
   {
    "name": "Medical District",
+   "ctaName": "Illinois Medical District",
    "offsetMin": 51,
    "x": 465.3,
    "y": 796.9,
@@ -591,6 +595,7 @@
   },
   {
    "name": "Western",
+   "ctaName": "Western (Forest Park Branch)",
    "offsetMin": 53,
    "x": 427.3,
    "y": 796.9,
@@ -699,6 +704,7 @@
   },
   {
    "name": "Harlem",
+   "ctaName": "Harlem (Forest Park Branch)",
    "offsetMin": 74,
    "x": 187.3,
    "y": 796.9,
@@ -734,5 +740,5 @@
    }
   }
  ],
- "note_offsets": "Measured Dec 8 2026 from CTA live train positions, Dec 4-6 2026 (trains starting 1-8 PM, about 100-150 trips per stop, median time between stations), using the quicker direction for each gap and rounded down so no stop shows later than the real train. Harlem (Forest Park branch) to Forest Park = 1 min, measured leaving Forest Park only (CTA data drops westbound trains before Harlem). Trips toward Forest Park run up to about 8 min early at that end."
+ "note_offsets": "Measured Dec 8 2026 from CTA live train positions, Dec 4-6 2026 (trains starting 1-8 PM, about 100-150 trips per stop, median time between stations), using the quicker direction for each gap and rounded down so no stop shows later than the real train. Harlem (Forest Park branch) to Forest Park = 1 min, measured leaving Forest Park only (CTA data drops westbound trains before Harlem). Trips toward Forest Park run up to about 8 min early at that end. Holiday-train times (Dec 10) are in data/holiday_times.json, not used here. ctaName added Dec 11 for the 5 stations CTA names differently."
 }
