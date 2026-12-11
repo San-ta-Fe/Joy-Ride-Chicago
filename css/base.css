@@ -499,7 +499,10 @@ a.ticket:active { transform: scale(.98); }
 #dock .qbtn { width: 46px; height: 46px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; font: 700 26px/1 var(--f-head); clip-path: none; cursor: pointer; }
 #dock .qbtn::before { content: none; }
 #dock h1 { margin: 10px 0 0 4px; font: 400 16px/1.25 var(--f-body); opacity: .9; outline-offset: 3px; }
-#dock h1:focus:not(:focus-visible) { outline: none; }
+#dock h1:focus { outline: none; }   /* Phase 1.1: focused on open for screen readers; a shared link counts as focus-visible, so no box at all */
+/* Phase 1.4 dim, then hide: a probably-finished trip today fades (one variable; no stamp, no status word). Still a link, same place. */
+:root { --past-fade: .6; }   /* .6: ink text 4.6:1 day / 5.6:1 night (AA); .5 was 3.4:1 on day paper */
+.ticket.dim { opacity: var(--past-fade); }
 #dock #tbar { position: static; display: block; transform: none; width: auto; min-height: 0; margin: 2px 0 0 4px; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: 17px/1.3 var(--f-body); }
 #dock #tbar[data-static] { cursor: default; }
 #dock #tbar .tx { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }   /* fuller words for screen readers; the line below is what people see */
@@ -582,7 +585,7 @@ a.ticket:active { transform: scale(.98); }
 .pin .none { margin: 0; padding: 16px; color: #F1EBDD; font: 700 15px/1.3 var(--f-body); }
 /* tickets while a stop is pinned: the stop and its time; trips that don't stop there dim (never hidden) */
 .ticket .pinl { margin-top: 4px; font: 700 15px/1.2 var(--f-body); color: var(--ink); }
-.ticket.nopin { opacity: .5; }
+
 /* the picker: full screen over page 1 */
 :root.picking #app, :root.picking .decor { display: none; }
 .pick { max-width: calc(520px + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter) 40px; }

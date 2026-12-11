@@ -62,5 +62,6 @@
   "pageTitle": "Holiday Trains: when to hop on?",
   "shortName": "Holiday Trains",
   "pinNone": "No holiday train stops here this season.",
-  "noTrainHere": "no holiday train"
+  "noTrainHere": "no holiday train",
+  "pinNoMore": "No more holiday trains stop here this season."
 }
