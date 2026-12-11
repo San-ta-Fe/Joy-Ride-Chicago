@@ -25,7 +25,6 @@
    "x": 147,
    "y": 853,
    "offsetMin": 0,
-   "offsetOut": 0,
    "turnMin": 9
   },
   {
@@ -33,7 +32,6 @@
    "x": 187,
    "y": 853,
    "offsetMin": 1,
-   "offsetOut": 2,
    "trk": {
     "m": [
      [
@@ -52,7 +50,6 @@
    "x": 227,
    "y": 853,
    "offsetMin": 3,
-   "offsetOut": 4,
    "trk": {
     "m": [
      [
@@ -70,8 +67,7 @@
    "name": "Pulaski",
    "x": 267,
    "y": 853,
-   "offsetMin": 5,
-   "offsetOut": 6,
+   "offsetMin": 4,
    "trk": {
     "m": [
      [
@@ -90,7 +86,6 @@
    "x": 307,
    "y": 853,
    "offsetMin": 6,
-   "offsetOut": 7,
    "trk": {
     "m": [
      [
@@ -109,7 +104,6 @@
    "x": 347,
    "y": 853,
    "offsetMin": 7,
-   "offsetOut": 8,
    "trk": {
     "m": [
      [
@@ -127,8 +121,7 @@
    "name": "California",
    "x": 387,
    "y": 853,
-   "offsetMin": 9,
-   "offsetOut": 10,
+   "offsetMin": 8,
    "trk": {
     "m": [
      [
@@ -146,8 +139,7 @@
    "name": "Western",
    "x": 427,
    "y": 853,
-   "offsetMin": 11,
-   "offsetOut": 12,
+   "offsetMin": 10,
    "trk": {
     "m": [
      [
@@ -165,8 +157,7 @@
    "name": "Damen",
    "x": 467,
    "y": 853,
-   "offsetMin": 12,
-   "offsetOut": 14,
+   "offsetMin": 11,
    "trk": {
     "m": [
      [
@@ -184,8 +175,7 @@
    "name": "18th",
    "x": 491,
    "y": 838,
-   "offsetMin": 14,
-   "offsetOut": 16,
+   "offsetMin": 13,
    "trk": {
     "m": [
      [
@@ -215,8 +205,7 @@
    "name": "Polk",
    "x": 491,
    "y": 817,
-   "offsetMin": 16,
-   "offsetOut": 19,
+   "offsetMin": 15,
    "trk": {
     "m": [
      [
@@ -234,8 +223,7 @@
    "name": "Ashland",
    "x": 528,
    "y": 745,
-   "offsetMin": 21,
-   "offsetOut": 23,
+   "offsetMin": 18,
    "trk": {
     "m": [
      [
@@ -265,8 +253,7 @@
    "name": "Morgan",
    "x": 547.7,
    "y": 744.6,
-   "offsetMin": 23,
-   "offsetOut": 25,
+   "offsetMin": 20,
    "trk": {
     "m": [
      [
@@ -284,8 +271,7 @@
    "name": "Clinton",
    "x": 568,
    "y": 745,
-   "offsetMin": 24,
-   "offsetOut": 28,
+   "offsetMin": 21,
    "trk": {
     "m": [
      [
@@ -304,7 +290,7 @@
    "x": 133,
    "y": 1015,
    "inset": true,
-   "offsetMin": 27,
+   "offsetMin": 24,
    "turnMin": 5,
    "mx": 619.2,
    "my": 745.0,
@@ -336,7 +322,7 @@
    "x": 250.7,
    "y": 1083.4,
    "inset": true,
-   "offsetMin": 30,
+   "offsetMin": 26,
    "mx": 644.4,
    "my": 759.9,
    "trk": {
@@ -383,7 +369,7 @@
    "x": 251,
    "y": 1148,
    "inset": true,
-   "offsetMin": 32,
+   "offsetMin": 27,
    "mx": 644.4,
    "my": 775.9,
    "trk": {
@@ -416,7 +402,7 @@
    "y": 1205,
    "inset": true,
    "shortName": "Library",
-   "offsetMin": 33,
+   "offsetMin": 29,
    "mx": 631.3,
    "my": 787.8,
    "trk": {
@@ -467,7 +453,7 @@
    "x": 129,
    "y": 1205,
    "inset": true,
-   "offsetMin": 35,
+   "offsetMin": 30,
    "mx": 617.4,
    "my": 787.3,
    "trk": {
@@ -498,7 +484,7 @@
    "x": 86,
    "y": 1137,
    "inset": true,
-   "offsetMin": 36,
+   "offsetMin": 32,
    "mx": 608.7,
    "my": 773.7,
    "trk": {
@@ -549,7 +535,7 @@
    "x": 86,
    "y": 1084,
    "inset": true,
-   "offsetMin": 38,
+   "offsetMin": 33,
    "mx": 608.6,
    "my": 761.7,
    "trk": {
@@ -576,7 +562,7 @@
    }
   }
  ],
- "note_offsets": "Pink: measured from the holiday train itself, Dec 8 2026 (run 1225, docs/research/2026-12-08-run1225-full.json: CTA's last predicted time while each stop was the next one), per stretch the faster of the day's two trips in that direction, rounded down so no stop shows later than the real train. offsetMin = toward the Loop (54th/Cermak -> Clark/Lake 27 min) and around the Loop (Clark/Lake -> Washington/Wells 11 min, then 3 min to Clinton); offsetOut = out of the Loop toward 54th/Cermak (Clinton -> 54th/Cermak 28 min; Clark/Lake -> 54th/Cermak via the Loop 42 min). 54th/Cermak -> Cicero has no data (kept at 1 min). Before: 24 min in, 33 min out (regular trains, CTA live positions Dec 4-6). State/Lake (closed long term) is removed from this line and the maps.",
+ "note_offsets": "Regular-train minutes: measured Dec 8 2026 from CTA live train positions, Dec 4-6 2026 (trains starting 1-8 PM, about 100+ trips per stop, median time between stations), rounded down so no stop shows later than the real train. One time per stop serves both directions, so trips out of the Loop run 1-4 min early. The holiday train's own minutes (Dec 8 log, 522c95d: in 27, out 42) are in data/holiday_times.json under pink; the app uses them only to decide when a trip is likely over and when the next one starts (Dec 11). State/Lake (closed long term) is removed from this line and the maps.",
  "links": [
   [
    20,

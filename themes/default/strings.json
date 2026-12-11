@@ -129,6 +129,7 @@
   "stubOver": "DONE",
   "lastSeenAt": "Last seen at",
   "ranNote": "Times shown are from the timetable.",
+  "holBehind": "Times assume it leaves on time. Get to your stop early.",
   "tripOver": "This trip is over.",
   "prevLate": "This train is running about {n} min late.",
   "prevRunning": "Train is finishing its last trip · about {n} min late",

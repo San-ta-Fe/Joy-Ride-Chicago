@@ -300,7 +300,7 @@ a.ticket:active { transform: scale(.98); }
 .p2 .meta .cta a, #tbar .tx a { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .p2 .meta .cta a { color: var(--ink); }
 .p2 .meta .cta small { display: block; font-size: 13px; }
-.p2 .meta .cta[hidden] { display: none; }
+.p2 .meta .cta[hidden], .p2 .meta .hol[hidden] { display: none; }
 #tbar .tx a { display: inline-block; padding: 6px 0 2px; }
 #tbar .go { background: none; border: 0; color: inherit; cursor: pointer; min-width: 44px; min-height: 44px; }
 #tbar { cursor: pointer; }

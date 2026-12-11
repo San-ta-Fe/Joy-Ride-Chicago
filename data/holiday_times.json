@@ -1,5 +1,5 @@
 {
-  "note": "Stop minutes measured from the holiday train itself (CTA run 1225 logs, tools/remeasure.py, fastest trip per stretch, rounded down). Not used for the timetable (stations_<line>.json keeps regular-train minutes); kept to tell riders how much slower the holiday train runs. extra = holiday minus regular minutes from the first station.",
+  "note": "Stop minutes measured from the holiday train itself (CTA run 1225 logs, tools/remeasure.py, fastest trip per stretch, rounded down). Not shown as times (stations_<line>.json keeps regular-train minutes); used for the rider line (\"usually runs about N min behind this schedule\") and for internal decisions only: when a trip is likely over, how long to wait for it, when the same train's next trip can start (js/app.js expectedAt). extra = holiday minus regular minutes from the first station.",
   "blue": {
     "measured": "2026-12-10",
     "log": "docs/research/2026-12-10-run1225-full.json",
@@ -385,5 +385,213 @@
         28.0
       ]
     }
+  },
+  "pink": {
+    "measured": "2026-12-09",
+    "log": "docs/research/2026-12-08-run1225-full.json",
+    "trips": [
+      "pk-1208a",
+      "pk-1208b",
+      "pk-1208c",
+      "pk-1208d"
+    ],
+    "commit": "522c95d (was the timetable Dec 9-11; moved here Dec 11)",
+    "toEnd": {
+      "label": "54th/Cermak -> Clark/Lake, then around the Loop to Washington/Wells",
+      "total": 27,
+      "regular": 24,
+      "extra": 3,
+      "stations": [
+        {
+          "name": "54th/Cermak",
+          "min": 0,
+          "regular": 0
+        },
+        {
+          "name": "Cicero",
+          "min": 1,
+          "regular": 1,
+          "measured": false
+        },
+        {
+          "name": "Kostner",
+          "min": 3,
+          "regular": 3
+        },
+        {
+          "name": "Pulaski",
+          "min": 5,
+          "regular": 4
+        },
+        {
+          "name": "Central Park",
+          "min": 6,
+          "regular": 6
+        },
+        {
+          "name": "Kedzie",
+          "min": 7,
+          "regular": 7
+        },
+        {
+          "name": "California",
+          "min": 9,
+          "regular": 8
+        },
+        {
+          "name": "Western",
+          "min": 11,
+          "regular": 10
+        },
+        {
+          "name": "Damen",
+          "min": 12,
+          "regular": 11
+        },
+        {
+          "name": "18th",
+          "min": 14,
+          "regular": 13
+        },
+        {
+          "name": "Polk",
+          "min": 16,
+          "regular": 15
+        },
+        {
+          "name": "Ashland",
+          "min": 21,
+          "regular": 18
+        },
+        {
+          "name": "Morgan",
+          "min": 23,
+          "regular": 20
+        },
+        {
+          "name": "Clinton",
+          "min": 24,
+          "regular": 21
+        },
+        {
+          "name": "Clark/Lake",
+          "min": 27,
+          "regular": 24
+        },
+        {
+          "name": "Washington/Wabash",
+          "min": 30,
+          "regular": 26
+        },
+        {
+          "name": "Adams/Wabash",
+          "min": 32,
+          "regular": 27
+        },
+        {
+          "name": "Harold Washington Library",
+          "ctaName": "Harold Washington Library-State/Van Buren",
+          "min": 33,
+          "regular": 29
+        },
+        {
+          "name": "LaSalle/Van Buren",
+          "min": 35,
+          "regular": 30
+        },
+        {
+          "name": "Quincy",
+          "min": 36,
+          "regular": 32
+        },
+        {
+          "name": "Washington/Wells",
+          "min": 38,
+          "regular": 33
+        }
+      ]
+    },
+    "toStart": {
+      "label": "Clark/Lake -> Loop -> Clinton -> 54th/Cermak (Washington/Wells -> Clinton = the Loop link, 3 min both)",
+      "total": 42,
+      "regular": 33,
+      "extra": 9,
+      "stations": [
+        {
+          "name": "54th/Cermak",
+          "min": 0,
+          "regular": 0
+        },
+        {
+          "name": "Cicero",
+          "min": 2,
+          "regular": 1,
+          "measured": false
+        },
+        {
+          "name": "Kostner",
+          "min": 4,
+          "regular": 3
+        },
+        {
+          "name": "Pulaski",
+          "min": 6,
+          "regular": 4
+        },
+        {
+          "name": "Central Park",
+          "min": 7,
+          "regular": 6
+        },
+        {
+          "name": "Kedzie",
+          "min": 8,
+          "regular": 7
+        },
+        {
+          "name": "California",
+          "min": 10,
+          "regular": 8
+        },
+        {
+          "name": "Western",
+          "min": 12,
+          "regular": 10
+        },
+        {
+          "name": "Damen",
+          "min": 14,
+          "regular": 11
+        },
+        {
+          "name": "18th",
+          "min": 16,
+          "regular": 13
+        },
+        {
+          "name": "Polk",
+          "min": 19,
+          "regular": 15
+        },
+        {
+          "name": "Ashland",
+          "min": 23,
+          "regular": 18
+        },
+        {
+          "name": "Morgan",
+          "min": 25,
+          "regular": 20
+        },
+        {
+          "name": "Clinton",
+          "min": 28,
+          "regular": 21
+        }
+      ]
+    },
+    "nodata": [
+      "54th/Cermak -> Cicero (regular 1 min kept)"
+    ]
   }
 }
