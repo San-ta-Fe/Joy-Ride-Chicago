@@ -455,7 +455,7 @@ a.ticket:active { transform: scale(.98); }
 .ticket .tb .halo { fill: none; }
 .ticket .tb .cap { fill: var(--ink); }
 .ticket .tb .bd { fill: #A39A8A; stroke: var(--ink); stroke-width: 1.8; stroke-linejoin: round; }
-:root.night .ticket .tb .bd { fill: #5E5547; }
+:root.night .ticket .tb:not(.lit) .bd { fill: #5E5547; }   /* unlit only: a lit bulb keeps its line colour at night (Dec 10 Blue looked unlit) */
 .ticket .tb .gl { fill: #fff; opacity: .4; }
 .ticket .tb.lit .bd { fill: var(--lc, #F9E300); }
 .ticket .tb.lit .gl { opacity: .85; }
