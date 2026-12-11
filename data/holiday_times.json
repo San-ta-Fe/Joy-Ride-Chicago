@@ -1,0 +1,389 @@
+{
+  "note": "Stop minutes measured from the holiday train itself (CTA run 1225 logs, tools/remeasure.py, fastest trip per stretch, rounded down). Not used for the timetable (stations_<line>.json keeps regular-train minutes); kept to tell riders how much slower the holiday train runs. extra = holiday minus regular minutes from the first station.",
+  "blue": {
+    "measured": "2026-12-10",
+    "log": "docs/research/2026-12-10-run1225-full.json",
+    "trips": [
+      "b-1210a",
+      "b-1210b"
+    ],
+    "toEnd": {
+      "label": "O'Hare -> Forest Park",
+      "total": 95,
+      "regular": 75,
+      "extra": 20,
+      "stations": [
+        {
+          "name": "O'Hare",
+          "min": 0,
+          "regular": 0
+        },
+        {
+          "name": "Rosemont",
+          "min": 3,
+          "regular": 3,
+          "measured": false
+        },
+        {
+          "name": "Cumberland",
+          "min": 4,
+          "regular": 5
+        },
+        {
+          "name": "Harlem",
+          "branch": "O'Hare",
+          "ctaName": "Harlem (O'Hare Branch)",
+          "min": 7,
+          "regular": 8
+        },
+        {
+          "name": "Jefferson Park",
+          "min": 15,
+          "regular": 14
+        },
+        {
+          "name": "Montrose",
+          "min": 19,
+          "regular": 17
+        },
+        {
+          "name": "Irving Park",
+          "min": 21,
+          "regular": 19
+        },
+        {
+          "name": "Addison",
+          "min": 23,
+          "regular": 20
+        },
+        {
+          "name": "Belmont",
+          "min": 27,
+          "regular": 22
+        },
+        {
+          "name": "Logan Square",
+          "min": 29,
+          "regular": 24
+        },
+        {
+          "name": "California",
+          "min": 32,
+          "regular": 26
+        },
+        {
+          "name": "Western",
+          "branch": "O'Hare",
+          "ctaName": "Western (O'Hare Branch)",
+          "min": 34,
+          "regular": 28
+        },
+        {
+          "name": "Damen",
+          "min": 37,
+          "regular": 30
+        },
+        {
+          "name": "Division",
+          "min": 40,
+          "regular": 32
+        },
+        {
+          "name": "Chicago",
+          "min": 42,
+          "regular": 34
+        },
+        {
+          "name": "Grand",
+          "min": 45,
+          "regular": 35
+        },
+        {
+          "name": "Clark/Lake",
+          "min": 47,
+          "regular": 38
+        },
+        {
+          "name": "Washington",
+          "min": 50,
+          "regular": 40
+        },
+        {
+          "name": "Monroe",
+          "min": 50,
+          "regular": 41
+        },
+        {
+          "name": "Jackson",
+          "min": 52,
+          "regular": 42
+        },
+        {
+          "name": "LaSalle",
+          "min": 55,
+          "regular": 43
+        },
+        {
+          "name": "Clinton",
+          "min": 56,
+          "regular": 45
+        },
+        {
+          "name": "UIC-Halsted",
+          "min": 58,
+          "regular": 46
+        },
+        {
+          "name": "Racine",
+          "min": 60,
+          "regular": 48
+        },
+        {
+          "name": "Medical District",
+          "ctaName": "Illinois Medical District",
+          "min": 62,
+          "regular": 51
+        },
+        {
+          "name": "Western",
+          "branch": "Forest Park",
+          "ctaName": "Western (Forest Park Branch)",
+          "min": 66,
+          "regular": 53
+        },
+        {
+          "name": "Kedzie-Homan",
+          "min": 71,
+          "regular": 57
+        },
+        {
+          "name": "Pulaski",
+          "min": 76,
+          "regular": 60
+        },
+        {
+          "name": "Cicero",
+          "min": 79,
+          "regular": 63
+        },
+        {
+          "name": "Austin",
+          "min": 85,
+          "regular": 69
+        },
+        {
+          "name": "Oak Park",
+          "min": 90,
+          "regular": 71
+        },
+        {
+          "name": "Harlem",
+          "branch": "Forest Park",
+          "ctaName": "Harlem (Forest Park Branch)",
+          "min": 94,
+          "regular": 74
+        },
+        {
+          "name": "Forest Park",
+          "min": 95,
+          "regular": 75,
+          "measured": false
+        }
+      ]
+    },
+    "toStart": {
+      "label": "Forest Park -> O'Hare",
+      "total": 93,
+      "regular": 74,
+      "extra": 19,
+      "from": "Harlem (Forest Park branch)",
+      "stations": [
+        {
+          "name": "O'Hare",
+          "min": 0,
+          "regular": 0
+        },
+        {
+          "name": "Rosemont",
+          "min": 3,
+          "regular": 3
+        },
+        {
+          "name": "Cumberland",
+          "min": 6,
+          "regular": 5
+        },
+        {
+          "name": "Harlem",
+          "branch": "O'Hare",
+          "ctaName": "Harlem (O'Hare Branch)",
+          "min": 10,
+          "regular": 8
+        },
+        {
+          "name": "Jefferson Park",
+          "min": 17,
+          "regular": 14
+        },
+        {
+          "name": "Montrose",
+          "min": 19,
+          "regular": 17
+        },
+        {
+          "name": "Irving Park",
+          "min": 24,
+          "regular": 19
+        },
+        {
+          "name": "Addison",
+          "min": 26,
+          "regular": 20
+        },
+        {
+          "name": "Belmont",
+          "min": 27,
+          "regular": 22
+        },
+        {
+          "name": "Logan Square",
+          "min": 31,
+          "regular": 24
+        },
+        {
+          "name": "California",
+          "min": 32,
+          "regular": 26
+        },
+        {
+          "name": "Western",
+          "branch": "O'Hare",
+          "ctaName": "Western (O'Hare Branch)",
+          "min": 35,
+          "regular": 28
+        },
+        {
+          "name": "Damen",
+          "min": 39,
+          "regular": 30
+        },
+        {
+          "name": "Division",
+          "min": 43,
+          "regular": 32
+        },
+        {
+          "name": "Chicago",
+          "min": 44,
+          "regular": 34
+        },
+        {
+          "name": "Grand",
+          "min": 47,
+          "regular": 35
+        },
+        {
+          "name": "Clark/Lake",
+          "min": 50,
+          "regular": 38
+        },
+        {
+          "name": "Washington",
+          "min": 53,
+          "regular": 40
+        },
+        {
+          "name": "Monroe",
+          "min": 54,
+          "regular": 41
+        },
+        {
+          "name": "Jackson",
+          "min": 56,
+          "regular": 42
+        },
+        {
+          "name": "LaSalle",
+          "min": 57,
+          "regular": 43
+        },
+        {
+          "name": "Clinton",
+          "min": 59,
+          "regular": 45
+        },
+        {
+          "name": "UIC-Halsted",
+          "min": 61,
+          "regular": 46
+        },
+        {
+          "name": "Racine",
+          "min": 63,
+          "regular": 48
+        },
+        {
+          "name": "Medical District",
+          "ctaName": "Illinois Medical District",
+          "min": 67,
+          "regular": 51
+        },
+        {
+          "name": "Western",
+          "branch": "Forest Park",
+          "ctaName": "Western (Forest Park Branch)",
+          "min": 69,
+          "regular": 53
+        },
+        {
+          "name": "Kedzie-Homan",
+          "min": 74,
+          "regular": 57
+        },
+        {
+          "name": "Pulaski",
+          "min": 77,
+          "regular": 60
+        },
+        {
+          "name": "Cicero",
+          "min": 81,
+          "regular": 63
+        },
+        {
+          "name": "Austin",
+          "min": 87,
+          "regular": 69
+        },
+        {
+          "name": "Oak Park",
+          "min": 90,
+          "regular": 71
+        },
+        {
+          "name": "Harlem",
+          "branch": "Forest Park",
+          "ctaName": "Harlem (Forest Park Branch)",
+          "min": 93,
+          "regular": 74
+        }
+      ]
+    },
+    "nodata": [
+      "O'Hare -> Rosemont (regular 3 min kept, counted in toEnd)",
+      "Harlem (Forest Park branch) -> Forest Park (regular 1 min kept, counted in toEnd)",
+      "Forest Park -> Harlem (Forest Park branch): toStart starts at Harlem"
+    ],
+    "lateVsRegular": {
+      "note": "How late the holiday train ran against the regular-train timetable on Dec 10 (tools/remeasure.py 'before' column), first seen stop -> last seen stop",
+      "b-1210a": [
+        4.7,
+        25.0
+      ],
+      "b-1210b": [
+        8.0,
+        28.0
+      ]
+    }
+  }
+}
