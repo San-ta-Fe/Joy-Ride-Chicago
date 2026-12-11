@@ -1488,9 +1488,13 @@
       if (Date.now() - lastAct > IDLE() && R.date === ymd(now()) && !document.hidden) { paused = true; paint(); return; }   // wait for a tap
       try { await refresh(); } finally { schedule(g); }
     }
-    function wake() { lastAct = Date.now(); if (!paused) return; paused = false; paint(); tick(gen); }
+    // Dec 11: a scroll counts only within 1 s of real input (touch, wheel, key, pointer). The paused bar's text can wrap, the bar grows and
+    // the page scrolls by itself (scrolled to the train); that layout scroll used to wake live checks and the bar flipped PAUSED <-> LIVE.
+    let input = 0;
+    function wake(e) { const t = Date.now(); if (e && e.type === 'scroll') { if (t - input > 1000) return; } else input = t;
+      lastAct = t; if (!paused) return; paused = false; paint(); tick(gen); }
     function onVis() { if (document.hidden) return; if (paused) wake(); else { lastAct = Date.now(); refresh(); } }
-    const ACTS = ['pointerdown', 'keydown', 'scroll', 'touchstart'];
+    const ACTS = ['pointerdown', 'keydown', 'wheel', 'scroll', 'touchstart', 'touchmove'];
     // train marker (Dec 9): the holiday light bulb in the line colour, on a paper halo that cuts the line. Lit + slow glow = seen live;
     // unlit grey = guess / stale / paused (look: css/base.css). Same shape as the bulbs in tools/lights.py; never turned with the track.
     const TRAIN = BULB;
