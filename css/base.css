@@ -428,6 +428,9 @@ a.ticket:active { transform: scale(.98); }
 .chip[data-st="min"] span { font-weight: 400; color: var(--muted); }
 .chip.nx[data-st="min"] b { background: var(--ink); color: var(--bg); font-weight: 700; }
 .chip.nx[data-st="min"] span { font-weight: 700; color: var(--ink); }
+/* decision B (Dec 11): a live stop CTA doesn't list yet = our estimate, lighter: italic, faded line-colour edge */
+.chip.gs[data-st="min"] b { font-style: italic; box-shadow: inset 4px 0 0 color-mix(in srgb, var(--lc) 40%, var(--tk)); }
+.stops li.gs b .lv { font-style: italic; font-weight: 400; }
 @media (min-width: 900px) { .chip[data-st="min"] b { font-size: 13px; } }
 /* train marker (Dec 9): the holiday bulb in the line colour. Lit: a warm slow glow (the only animation on the trip page).
    Unlit (guess, last seen, paused, timetable): grey, no glow. Reduced motion: lit = steady glow. */
