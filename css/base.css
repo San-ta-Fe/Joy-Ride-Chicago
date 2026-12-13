@@ -19,6 +19,14 @@ a { text-decoration: none; }
 .rule { height: 12px; border-bottom: 2px dashed var(--perf); }
 .wrap { max-width: calc(var(--W) + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter) 28px; }
 
+/* static text the Worker puts in #app for search engines and no-JS visitors; app.js replaces it on load (seo-plan-handoff.md Phase 2) */
+.seo h1 { margin: 24px 0 12px; font: 700 34px/1 var(--f-head); letter-spacing: -.01em; }
+.seo h2 { margin: 24px 0 8px; font: 700 13px/1.2 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.seo h3 { margin: 14px 0 2px; font: 700 20px/1.1 var(--f-head); }
+.seo p, .seo li { margin: 6px 0; }
+.seo ul { margin: 0; padding: 0; list-style: none; }
+.seo .foot { margin-top: 28px; }
+
 /* ---------- page 1 ---------- */
 .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 24px 0 20px; }
 .top h1 { margin: 0; font: 700 34px/1 var(--f-head); letter-spacing: -.01em; }
@@ -53,6 +61,7 @@ a.ticket:active { transform: scale(.98); }
 
 .foot { margin-top: 28px; text-align: center; font-size: 14px; color: var(--muted); }
 .foot p { margin: 4px 0; }
+#own { margin: 0; padding: 0 var(--gutter) 24px; text-align: center; font-size: 14px; color: var(--muted); }   /* owner's own devices only (?me=1) */
 .foot .credits { margin: 0 0 18px; padding-top: 18px; border-top: 2px dashed var(--perf); }
 .foot .credits section + section { margin-top: 14px; }
 .foot .credits h2 { margin: 0 0 4px; font: 700 13px/1.2 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }

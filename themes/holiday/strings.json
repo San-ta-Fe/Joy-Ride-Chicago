@@ -31,7 +31,7 @@
   "from": "from",
   "readsUp": "Start at the bottom and read upward.",
   "appName": "Holiday Trains",
-  "heading": "Preview + Track\nALL Holiday Trains",
+  "heading": "Preview + Track\nAll Holiday Trains",
   "tagline": "",
   "helpTitle": "How to catch it",
   "close": "Let's ride",
@@ -57,9 +57,9 @@
     "Fan-made with love. Not affiliated with the CTA, or the North Pole.",
     "Reindeer not included.",
     "Map based on the CTA 'L' system map.",
-    "We count visits and taps to improve the site: nothing personal, no cookies."
+    "We count page visits and taps to improve the site. No personal data, no cookies, no ID."
   ],
-  "pageTitle": "Holiday Trains: when to hop on?",
+  "pageTitle": "Chicago Holiday Train Schedule & Live Tracker | Stop by Stop",
   "shortName": "Holiday Trains",
   "pinNone": "No holiday train stops here this season.",
   "noTrainHere": "no holiday train",

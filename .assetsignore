@@ -18,3 +18,5 @@ CLAUDE.md
 .DS_Store
 .gitignore
 *.md
+.venv
+.git
