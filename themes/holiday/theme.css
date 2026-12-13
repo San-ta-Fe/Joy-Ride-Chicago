@@ -2,13 +2,27 @@
 @import url('lights.css');
 /* the light frame (screen edges only) replaces the top rule; keep content clear of the frame */
 .rule { height: 34px; border: 0; }
-:root { --gutter: 34px; }
+:root { --gutter: 20px; }
+/* Dec 13 (Z): top and bottom lights only, no side strings (lights.css stays generated; hidden here) */
+.decor .l, .decor .r { display: none; }
 .wrap { padding-bottom: 60px; }
 /* gift-tag "?" button */
 .qbtn { position: relative; clip-path: polygon(0 0, 78% 0, 100% 50%, 78% 100%, 0 100%); width: 58px; padding-right: 10px; }
 .qbtn::before { content: ''; position: absolute; right: 14px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--bg); }
 .stamp { border-color: #C60C30; color: #C60C30; }
 :root.night .stamp { border-color: #F9E300; color: #F9E300; }
-/* page 1 heading: holiday red on paper, tree-light gold at night */
-.p1 .top h1 { color: #C60C30; }
-:root.night .p1 .top h1 { color: #F9E300; }
+/* page 1 heading: muted brown (Dec 13, Z: less red at the top beside the red Share tag); its night twin is the night muted colour */
+.p1 .top h1 { color: var(--muted); }
+/* "Link copied" toast: holiday red with white text, a gold dot like the tag's hole; same day and night */
+.toast { background: #C60C30; color: #fff; }
+.toast::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; background: #F9E300; vertical-align: 1px; }
+/* Share (docs/research/2026-12-13-share-feedback-handoff.md): page 1's gift tag hangs from the top string lights on a 2px ink string,
+   tilted -4deg from the string's top; same in day and night. The trip page keeps the plain white "Share" on the line colour (base.css). */
+.p1 .top .share { position: relative; height: auto; margin: -34px 4px 0 0; padding: 34px 0 0; background: none; box-shadow: none; transform: rotate(-4deg); transform-origin: 50% 0; }
+.p1 .top .share .str { display: block; position: absolute; left: 50%; top: -24px; width: 2px; height: 66px; margin-left: -1px; background: var(--ink); }
+.p1 .top .share .tg { position: relative; flex-direction: column; justify-content: flex-end; gap: 0; width: 76px; height: 62px; padding-bottom: 8px; box-sizing: border-box; clip-path: polygon(22% 0, 78% 0, 100% 24%, 100% 100%, 0 100%, 0 24%); background: #C60C30; color: #fff; font: 700 20px/1 var(--f-head); }
+.p1 .top .share .hole { display: block; position: absolute; left: 50%; top: 9px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #F9E300; }
+.p1 .top .share .si { display: none; }
+/* the band: bottom string lights (34px) sit at its lower edge */
+:root { --band-h: 82px; --band-pad: 30px; }
+.band { border-top-width: 2px; }
