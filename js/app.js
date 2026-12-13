@@ -185,7 +185,8 @@
     const L2 = legs.length > 1 ? S.lines[legs[legs.length - 1].line] : null;
     // Dec 11 risk fixes (docs/pm/hide-to-simplify-plan.md): no glow from the clock alone, only what CTA says (lv); the same train's next trip
     // live (back-to-back legs, nextLive) = this one stops glowing and dims. pk: train parked at one station (photos), no ride, never live
-    const t = fmt(hm(run.depart)), today = run.date === ymd(S.now), pk = !!run.parked, nl = today && !past && !pk && nextLive(run);
+    // past (in the Earlier trips fold: an earlier day, or completed today): the time CTA logged it leaving, else the timetable, as its trip page
+    const pk = !!run.parked, lf = past && !pk && S.ranDep ? S.ranDep[run.id] : null, t = fmt(lf != null ? Math.round(lf) : hm(run.depart)), today = run.date === ymd(S.now), nl = today && !past && !pk && nextLive(run);
     const lv = today && !past && !pk && !nl && S.lv && S.lv[run.id], go = !!(lv && lv.on);
     const fade = today && !past ? tripFade(run) : 'normal', dimC = fade === 'dim' ? ' dim' : '';   // dim, then hide (Phase 1.4): only finished trips fade
     const shortN = (line, n) => { const x = S.stations[line] && S.stations[line].stations.find(y => y.name === n); return (x && x.shortName) || n; };
@@ -201,7 +202,7 @@
     const live = go && lv.nx && !lv.wait && !stale, waitT = go && lv.nx && lv.wait;
     const lateA = go && !lv.est && lv.delay >= 2 ? s.runningLate : '';   // Phase 1.2: a plain "Running late", only from a delay CTA showed (data-late: tests/tools)
     const bulb = on => `<span class="tb${on ? ' lit' : ''}">${BULB}</span>`;
-    const stub = (verb) => `<div class="stub${L2 ? ' two' : ''}" style="--lc:${L.color};--lt:${L.text}">${verb ? `<div class="vb">${esc(verb)}</div>${ARW}` : ARW}<div class="ln">${esc(L.label)}</div>${L2 ? `<div class="ln2" style="background:${L2.color};color:${L2.text}">+ ${esc(L2.label)}</div>` : ''}${nStops ? `<div class="ns sr">${nStops} ${esc(s.stops)}</div>` : ''}</div>`;
+    const stub = (verb) => `<div class="stub${L2 ? ' two' : ''}" style="--lc:${L.color};--lt:${L.text}">${verb ? `<div class="vb">${esc(verb)}</div>${ARW}` : past ? '' : ARW}<div class="ln">${esc(L.label)}</div>${L2 ? `<div class="ln2" style="background:${L2.color};color:${L2.text}">+ ${esc(L2.label)}</div>` : ''}${nStops ? `<div class="ns sr">${nStops} ${esc(s.stops)}</div>` : ''}</div>`;
     const date = withDate ? `<div class="date">${esc(dayLabel(run.date))}</div>` : '';
     const route = pk ? '' : `${esc(from ? shortN(run.line, from) + ' → ' : '')}${esc(run.toLabel || shortN(legs[legs.length - 1].line, dest))}`;
     // your stop (pick your stop): "Wilson · 7:07 pm" on a trip that stops there; nothing on one that doesn't (Z, Dec 11: no "Doesn't stop at" line,
@@ -215,13 +216,16 @@
       const inner = `<div class="body trk">${date}<div class="nx">${bulb(live)}<small>${esc(lb)}</small></div><div class="st">${esc(st)}</div>${tt ? `<div class="mn${cls}">${esc(tt)}</div>` : ''}${pinH}${stale ? '' : `<span class="tag run sr">${esc(s.onTheWay)}</span>`}</div>${santaTag(sa)}${stub(stale ? s.stubPreview : s.stubTrack)}`;
       return `<a class="ticket tracking${stale ? '' : ' go'}${sa.length ? ' has-santa' : ''}${pinC}" style="--lc:${L.color}" data-late="${esc(lateA)}" data-fade="${fade}" href="#run-${encodeURIComponent(run.id)}" aria-label="${esc((stale ? '' : s.onTheWay + ', ') + [lb, st, tt].filter(Boolean).join(' ') + '. ' + aria + (pinT ? '. ' + pinT : ''))}">${inner}</a>`;
     }
-    // Phase 1.3: the departure time only (no "Completed …" / "Scheduled to finish", no "Ran about N min late", no PAST stamp); a finished trip dims instead
+    // Phase 1.3: the departure time only (no completion time, no "Ran about N min late"); a trip finished today dims instead.
+    // A ticket in the Earlier trips fold (Dec 13, Z): "Completed · left" + the PAST stamp
     const nlT = today && !past && !pk && !go && fade === 'normal' && !!(S.lv && S.lv[run.id] && S.lv[run.id].nl);   // 2.3: CTA says it hasn't left, past its time
-    const inner = `<div class="body">${date}<div class="nx">${pk ? '' : bulb(false)}<small>${esc(pk ? s.parkedAt : go ? s.scheduledAt : nlT ? s.notLeft : s.departs)}</small></div>
+    const inner = `<div class="body">${date}<div class="nx">${pk ? '' : bulb(false)}<small>${esc(pk ? s.parkedAt : past ? s.completed + ' · ' + s.leftLower : go ? s.scheduledAt : nlT ? s.notLeft : s.departs)}</small></div>
       ${timeLine(t, run.date, 'when', go ? `<span class="tag run">${esc(s.onTheWay)}</span>` : '')}
       <div class="from">${pk ? `<b>${esc(run.toLabel || dest)}</b>` : route}</div>
       ${pinH}</div>${santaTag(sa)}
-      ${stub(past ? '' : go ? s.stubTrack : s.stubPreview)}`;
+      ${past ? `<span class="stamp" aria-hidden="true">${esc(s.past)}</span>` : ''}${stub(past ? '' : go ? s.stubTrack : s.stubPreview)}`;
+    // past: a plain card, not a link (Dec 13, Z): no tap, no keyboard stop, no arrow. Its trip page still opens from an old shared link
+    if (past) return `<div class="ticket past" role="group" data-run="${esc(run.id)}" aria-label="${esc(aria + ', ' + s.past.toLowerCase())}">${inner}</div>`;
     return `<a class="ticket${go ? ' go' : ''}${dimC}${sa.length ? ' has-santa' : ''}${pinC}" data-late="${esc(lateA)}" data-fade="${fade}" href="#run-${encodeURIComponent(run.id)}" aria-label="${esc((go ? s.onTheWay + ', ' : nlT ? s.notLeft + ', ' : '') + aria + (pinT ? '. ' + pinT : ''))}">${inner}</a>`;
   }
 
@@ -230,12 +234,22 @@
     let d = null;
     return runs.map(r => (r.date !== d ? (d = r.date, `<h2 class="day"><span>${esc(dayLabel(r.date))}</span></h2>`) : '') + ((S.tkH = S.tkH || {})[r.id] = ticket(r, past))).join('');
   }
-  // page 1's list: today's trips that aren't hidden (tripFade) and every later day; earlier days are gone (Phase 1.4)
+  // page 1's list: today's trips that aren't hidden (tripFade) and every later day; the rest sit in the fold under it (earlier())
+  const isPast = r => r.date < ymd(S.now) || (r.date === ymd(S.now) && tripFade(r) === 'hidden');
   const p1Runs = () => { const today = ymd(S.now), key = r => r.date + ' ' + r.depart.padStart(5, '0');
-    return S.runs.filter(r => r.date > today || (r.date === today && tripFade(r) !== 'hidden')).sort((a, b) => key(a) < key(b) ? -1 : 1); };
+    return S.runs.filter(r => r.date >= today && !isPast(r)).sort((a, b) => key(a) < key(b) ? -1 : 1); };
+  // "Earlier trips (N)": earlier days' trips and today's completed ones (tripFade 'hidden'), newest first, in a fold closed by default (out with Phase 1.4, back Dec 13, Z).
+  // When each one left (CTA's log) is asked only once the fold is opened. Redrawn when a trip moves in or out, or the day changes; an open fold stays open.
+  const pastRuns = () => { const key = r => r.date + ' ' + r.depart.padStart(5, '0'); return S.runs.filter(isPast).sort((a, b) => key(a) < key(b) ? 1 : -1); };
+  function earlier() {
+    const box = $('#past'), past = pastRuns(), k = past.map(r => r.id).join(','), was = $('details.earlier'); if (!box || (was && S.pastKey === k)) return;
+    S.pastKey = k; const open = !!(was && was.open);
+    box.innerHTML = past.length ? `<details class="earlier"${open ? ' open' : ''}><summary>${esc(S.str.earlier)} (${past.length})</summary><div class="list">${days(past, true)}</div></details>` : '';
+    const ed = $('details.earlier'); if (ed) ed.addEventListener('toggle', () => ed.open && p1Ran(past), { once: true });
+  }
   // redraw one ticket when what it says changed (keeps keyboard focus on it)
   function redraw(r) {
-    const a = $(`.list a[href="#run-${CSS.escape(encodeURIComponent(r.id))}"]`); if (!a) return; const h = ticket(r, false);
+    const a = $(`.list a[href="#run-${CSS.escape(encodeURIComponent(r.id))}"], .list [data-run="${CSS.escape(r.id)}"]`); if (!a) return; const h = ticket(r, isPast(r));
     if (h === (S.tkH = S.tkH || {})[r.id]) return; S.tkH[r.id] = h; const f = document.activeElement === a; a.outerHTML = h;
     if (f) { const b = $(`.list a[href="#run-${CSS.escape(encodeURIComponent(r.id))}"]`); b && b.focus({ preventScroll: true }); }
   }
@@ -253,6 +267,7 @@
     if (S.page !== 1) return; const box = $('section.list'); if (!box) return; fadeSeen(); const up = p1Runs(), k = up.map(r => r.id).join(',');
     if (k !== S.p1Key) { S.p1Key = k; box.innerHTML = days(up, false) || `<p class="note">${esc(S.str.empty)}</p>`; }
     else up.filter(r => r.date === ymd(S.now)).forEach(redraw);
+    earlier();
   }
 
   // page 1 credits: strings `credits: [{h, p: [text | [before, linkText, https url]]}]`
@@ -271,12 +286,13 @@
         <button class="qbtn" id="q" aria-label="${esc(S.str.helpTitle)}">?</button></header>
       ${pinPanel()}
       <section class="list" aria-label="Trips">${days(up, false) || `<p class="note">${esc(S.str.empty)}</p>`}</section>
+      <div id="past"></div>
       <footer class="foot">${credits(S.str.credits)}<p>${esc(S.str.footer)}</p></footer></div>`;
-    $('#q').onclick = openHelp; calm1();
+    $('#q').onclick = openHelp; earlier(); calm1();
     clearInterval(S.p1poll); clearInterval(S.pinT); if (S.pin) S.pinT = setInterval(pinRefresh, 60000 / (S.speed > 1 ? Math.min(S.speed, 10) : 1)); S.lv = S.lv || {};
     const ended = S.runs.filter(r => r.date === today && Live.ended(r)); ended.forEach(r => { (S.p1End = S.p1End || {})[r.id] = 1; }); p1Ran(ended);   // logged arrivals: hide what's done
     S.p1busy = 0; p1Tick(); S.p1poll = setInterval(p1Tick, 60000 / (S.speed > 1 ? Math.min(S.speed, 10) : 1));   // every visit, relay or not (p1Tick)
-    if (S.lastRun) { const a = $(`a[href="#run-${CSS.escape(encodeURIComponent(S.lastRun))}"]`); if (a) a.focus(); S.lastRun = null; }
+    if (S.lastRun) { const a = $(`a[href="#run-${CSS.escape(encodeURIComponent(S.lastRun))}"]`); if (a) a.focus(); else scrollTo(0, 0); S.lastRun = null; }
     else scrollTo(0, 0);
   }
 
@@ -543,12 +559,14 @@
   // - dim: the next leg is live (back-to-back), CTA's answers say it's over (S.done), or past the expected end + 5 (Live.ended's clock) with no sign
   // A trip that crosses midnight belongs to the day it started.
   const tripFade = run => fadeOf(run)[0];
+  // a parked train's end: its published photo window there ("12:30–1:20pm"), else unknown (it goes when the day ends)
+  const parkEnd = run => { const w = [].concat(run.santa || []).filter(x => x.at === run.to && x.to).map(x => hm(x.to)); return w.length ? Math.max(...w) : null; };
   function fadeOf(run) {   // [step, why]; why (usage counts): clock | done | next_leg | live, '' when nothing applies
     try {
-      if (run.parked) return ['normal', ''];
       const c = chiNow(), H = +(S.cfg && S.cfg.hideAfterMin) || 60;
       const m = c.day === run.date ? c.min : c.day === addDay(run.date, 1) ? c.min + 1440 : null; if (m == null) return ['normal', ''];
-      const e = expEnd(run); if (e == null || !isFinite(e)) return ['normal', ''];
+      const e = run.parked ? parkEnd(run) : expEnd(run); if (e == null || !isFinite(e)) return ['normal', ''];
+      if (run.parked) return m > e + H ? ['hidden', 'clock'] : m > e + 5 ? ['dim', 'clock'] : ['normal', ''];   // no ride, never tracked: the clock alone (Dec 13: the Dec 12 Pink stayed all day)
       if ((S.endLog && S.endLog[run.id] != null) || (S.arr && S.arr[run.id] != null)) return ['hidden', 'done'];   // a logged arrival never un-hides
       if (laterSeen(run)) return ['hidden', 'next_leg'];
       if (nextLive(run)) return [m > e + H ? 'hidden' : 'dim', 'next_leg'];

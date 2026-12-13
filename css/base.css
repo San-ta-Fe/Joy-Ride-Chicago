@@ -56,6 +56,7 @@ a.ticket:active { transform: scale(.98); }
 .earlier summary::after { content: '+'; font-size: 22px; }
 .earlier[open] summary::after { content: '\2212'; }
 .earlier .list { margin-top: 14px; }
+.ticket.past .tline .dl { display: none; }   /* the day divider names the day; the PAST stamp sits there */
 .ticket.past { opacity: .55; }
 .stamp { position: absolute; right: calc(clamp(100px, 30vw, 124px) + 12px); top: 50%; transform: translateY(-50%) rotate(-8deg); padding: 4px 8px; border: 2.5px solid var(--muted); border-radius: 4px; color: var(--muted); font: 700 15px/1 var(--f-mono); letter-spacing: .12em; }
 
