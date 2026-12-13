@@ -44,27 +44,44 @@
   // ---------- usage counts (no cookies, no IDs, no IP; see claude/usage-analytics.md) ----------
   // Sends tiny fixed-value events to config.hitEndpoint ("" = off). Skipped when the browser asks not to be tracked.
   // config.version tags every event (owner bumps it on each UX change). ?me=1 on this device = owner, never counted (?me=0 undoes it).
+  // Events and what they answer: docs/research/usage-analytics-additions.md (Dec 12 part).
   const Track = (() => {
-    let on = false, errs = 0, once = {};
-    const ME = 'sbs_me';
-    const send = o => { if (!on) return; const b = JSON.stringify({ ...o, v: String(S.cfg.version || '') });
+    let on = false, owner = false, errs = 0, once = {}, trip = false;
+    const ME = 'sbs_me', SEEN = 'sbs_seen';
+    // a page opened ahead of time or in a background tab counts only once somebody sees it: events wait here until then
+    let wait = document.visibilityState === 'visible' ? null : [];
+    document.addEventListener('visibilitychange', () => { if (wait && document.visibilityState === 'visible') { const q = wait; wait = null; q.forEach(post); } });
+    const send = o => { if (!on) return; if (wait) wait.push(o); else post(o); };
+    const post = o => { if (o.e === 'view') o = { ...o, ...first() }; const b = JSON.stringify({ ...o, v: String(S.cfg.version || '') });
       try { if (!navigator.sendBeacon || !navigator.sendBeacon(S.cfg.hitEndpoint, new Blob([b], { type: 'text/plain' }))) fetch(S.cfg.hitEndpoint, { method: 'POST', body: b, keepalive: true }); } catch (e) { /* never break the page */ } };
+    // visitors without an ID: the last Chicago date this browser counted a view, kept on the device and never sent. ever = no date yet,
+    // today = the date is an earlier day, no = already counted today. Storage blocked = the field is left out.
+    const first = () => { try { const d = chiYmd(new Date(S.n0 + (Date.now() - S.t0) * S.speed)), was = localStorage.getItem(SEEN); localStorage.setItem(SEEN, d); return { first: !was ? 'ever' : was === d ? 'no' : 'today' }; } catch (e) { return {}; } };
+    const isBot = () => navigator.webdriver === true || /HeadlessChrome|bot|crawl|spider|Lighthouse/i.test(navigator.userAgent.replace(/cubot/gi, ''));   // Cubot: a phone brand; same list in worker/index.js
+    const inst = () => { try { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true ? 'y' : 'n'; } catch (e) { return 'n'; } };   // opened from the home screen
     function init() {
       // demo links with ?now= are not counted; &track=1 forces counting (tests)
       let me = false; const m = params.get('me');
       try { if (m === '1') localStorage.setItem(ME, '1'); else if (m === '0') localStorage.removeItem(ME); me = localStorage.getItem(ME) === '1'; } catch (e) { me = m === '1'; }
+      owner = me;
       if (m !== null) try { const u = new URL(location.href); u.searchParams.delete('me'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* ignore */ }
-      on = !me && !!S.cfg.hitEndpoint && (params.get('track') === '1' || (navigator.doNotTrack !== '1' && !navigator.globalPrivacyControl && !params.get('now')));
+      on = !me && !!S.cfg.hitEndpoint && (params.get('track') === '1' || (navigator.doNotTrack !== '1' && !navigator.globalPrivacyControl && !params.get('now') && !isBot()));
       const src = params.get('src');
       if (src) { send({ e: 'src', tag: src.toLowerCase().slice(0, 20) }); try { const u = new URL(location.href); u.searchParams.delete('src'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* ignore */ } }
       addEventListener('error', ev => { if (errs++ < 1 && ev.filename) send({ e: 'js_error', at: ev.filename.split('/').pop().split('?')[0] + ':' + ev.lineno }); });
       // dead_tap: a tap on something that looks tappable but does nothing (one per kind per page view). Real controls are ignored.
       document.addEventListener('click', e => { const t = e.target; if (!t.closest || t.closest('a,button,[role=button],summary,input,select,label,#tbar,#help,.dk .stops li,.dk .tile [data-i]')) return;   // desktop: stops on the list and map are linked
         const tr = document.querySelector('#train svg'), r = tr && tr.getBoundingClientRect();   // the icon lets taps through to the map
+        const st = t.closest('.chip,.stops li,.dot,.nb'), k = st && st.dataset.i;   // a passed stop: greyed, no time
         const el = r && r.width && Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) <= 24 ? 'train'
-          : t.closest('.chip,.stops li,.dot,.nb') ? 'station' : t.closest('.dt,h2.day') ? 'date' : t.closest('.ticket') ? 'ticket_text'
+          : st && k && document.querySelector(`.chip[data-i="${k}"][data-st="past"]`) ? 'past_stop' : t.closest('.chip b') ? 'time_chip' : st ? 'station'
+          : t.closest('.dt,h2.day') ? 'date' : t.closest('.ticket.dim') ? 'dim_text' : t.closest('.ticket') ? 'ticket_text'
           : t.closest('.zoom,.lchip,.santa-t,.sknote,.change,.pst,.ran') ? 'other' : t.closest('.tile') ? 'map' : '';
         if (el) one('dead_tap', { e: 'dead_tap', el }, el); });
+      // engaged: the first real input on a page view (bots almost never send one; a page scrolling by itself isn't input)
+      ['pointerdown', 'touchstart', 'wheel', 'keydown'].forEach(n => addEventListener(n, e => { if (S.page && e.isTrusted) one('engaged', { e: 'engaged', page: S.page === 2 ? 'trip' : 'list' }); }, { capture: true, passive: true }));
+      // cta_follow: a tap on the link to CTA's own Train Tracker
+      document.addEventListener('click', e => { if (S.cur && e.target.closest && e.target.closest('#tbar a[target="_blank"]')) send({ e: 'cta_follow', line: S.cur.run.line }); }, true);
       // map_use: first pan or zoom the user starts on the trip map (drag, pinch, wheel). Scripted scrolling sends no touch/wheel/pointer events.
       let p0 = null;
       const onMap = t => S.page === 2 && t && t.closest && t.closest('.tiles .leg') && !t.closest('a,button,summary');
@@ -81,8 +98,12 @@
     const w = () => innerWidth < 600 ? 's' : innerWidth < 1000 ? 'm' : 'l';
     const when = d => { const t = ymd(S.now); if (d < t) return 'past'; if (d === t) return 'today';
       const n = (new Date(d + 'T12:00') - new Date(t + 'T12:00')) / 864e5; return n <= 7 ? '1-7d' : '8d+'; };
-    return { init, send, view: page => { once = {}; send({ e: 'view', page, ref: ref(), w: w() }); },
-      trip: (run, via) => send({ e: 'trip_open', line: run.line, when: when(run.date), via }) };
+    return { init, send, one,
+      view: (page, more) => { once = {}; trip = page === 'trip'; send({ e: 'view', page, ref: ref(), w: w(), inst: inst(), ...more }); },
+      trip: (run, via, state) => send({ e: 'trip_open', line: run.line, when: when(run.date), via, ...(state ? { state } : {}) }),
+      back: how => { if (trip) { trip = false; send({ e: 'back', how }); } },   // trip page -> list, once per trip view
+      // owner's own devices only (?me=1): one plain line at the very bottom of both pages, so a test visit can be told from a counted one
+      note: () => { if (!owner || $('#own')) return; const p = document.createElement('p'); p.id = 'own'; p.textContent = S.str.ownerMode; $('#app').after(p); } };
   })();
 
   // ---------- boot ----------
@@ -95,7 +116,7 @@
         theme === 'default' ? {} : getJSON('themes/' + theme + '/strings.json').catch(() => ({})),
         getJSON('data/lines.json'), getJSON('data/runs.json')]);
       S.skips = ((await getJSON('data/skips.json').catch(() => ({}))).skip) || [];
-      S.str = Object.assign({}, base, over);
+      S.str = Object.assign({}, base, over); Track.note();
       S.lines = lines; S.runs = runs.runs || [];
       if (theme !== 'default') await new Promise(r => { const l = $('#theme-css'); l.onload = l.onerror = r; l.href = 'themes/' + theme + '/theme.css'; });
       document.documentElement.dataset.theme = theme;
@@ -125,13 +146,16 @@
   document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[href^="#run-"]'); if (!a) return;
     if (a.classList.contains('linked')) { S.via = 'linked'; const to = S.runs.find(r => '#run-' + encodeURIComponent(r.id) === a.getAttribute('href')), fr = S.runs.find(r => r.id === (to && (to.prevId === undefined ? '' : to.prevId)));
       Track.send({ e: 'linked_tap', from: (S.cur && S.cur.run.line) || '', to: (to && to.line) || '' }); }
-    else { S.via = 'list'; S.fromPin = a.classList.contains('pass'); } }, true);
+    else { const run = S.runs.find(r => '#run-' + encodeURIComponent(r.id) === a.getAttribute('href')), c = a.classList;
+      S.fromPin = c.contains('pass'); S.via = S.fromPin ? 'card' : 'list';   // the stop card, or a ticket (and how it looked)
+      S.look = S.fromPin ? '' : c.contains('dim') ? 'dim' : c.contains('go') ? 'glow' : 'normal';
+      if (S.fromPin && run) Track.send({ e: 'card_tap', line: run.line, state: c.contains('k-live') || c.contains('k-here') ? 'live' : 'scheduled' }); } }, true);
 
   function route() {
     const m = location.hash.match(/^#run[-=](.+)$/);
     if (location.hash === '#pick') { S.pickBack = S.page === 1; if (S.page !== 1) page1(); openPick(); return; }   // came from page 1 = Back undoes the step
     closePick();
-    if (m) page2(decodeURIComponent(m[1])); else if (S.page !== 1) page1();
+    if (m) page2(decodeURIComponent(m[1])); else if (S.page !== 1) { Track.back('browser'); page1(); }
   }
 
   // ---------- photo with Santa (holiday theme only; runs.json: "santa": {"at", "from", "to"} or a list of them) ----------
@@ -215,9 +239,18 @@
     if (h === (S.tkH = S.tkH || {})[r.id]) return; S.tkH[r.id] = h; const f = document.activeElement === a; a.outerHTML = h;
     if (f) { const b = $(`.list a[href="#run-${CSS.escape(encodeURIComponent(r.id))}"]`); b && b.focus({ preventScroll: true }); }
   }
+  // usage counts: a ticket of today changed step while page 1 was open (each step once per trip and page view). unhide / undim = we were wrong.
+  // Back to normal with no sign from CTA = the rule that dimmed it no longer holds: that rule is the reason.
+  function fadeSeen() {
+    const F = S.fadeP = S.fadeP || {};
+    for (const r of S.runs) { if (r.date !== ymd(S.now)) continue; const [now, why] = fadeOf(r), o = F[r.id]; F[r.id] = [now, why || (o && o[1]) || 'clock'];
+      if (!o || o[0] === now) continue;
+      const to = now === 'hidden' ? 'hide' : o[0] === 'hidden' ? 'unhide' : now === 'dim' ? 'dim' : 'undim';
+      Track.one('fade_change', { e: 'fade_change', to, why: F[r.id][1] }, r.id + to); }
+  }
   // dim / hide re-checked on page 1's refresh (no new timer): a trip that hides or comes back rebuilds the list, else changed tickets redraw
   function p1Fade() {
-    if (S.page !== 1) return; const box = $('section.list'); if (!box) return; const up = p1Runs(), k = up.map(r => r.id).join(',');
+    if (S.page !== 1) return; const box = $('section.list'); if (!box) return; fadeSeen(); const up = p1Runs(), k = up.map(r => r.id).join(',');
     if (k !== S.p1Key) { S.p1Key = k; box.innerHTML = days(up, false) || `<p class="note">${esc(S.str.empty)}</p>`; }
     else up.filter(r => r.date === ymd(S.now)).forEach(redraw);
   }
@@ -229,8 +262,10 @@
     : esc(x)}</p>`).join('')}</section>`).join('')}</div>` : '';
   }
   function page1() {
-    S.page = 1; Live.stop(); document.title = S.str.pageTitle || S.str.appName; document.documentElement.dataset.page = '1'; S.navigated = true; Track.view('list');
+    S.page = 1; Live.stop(); document.title = S.str.pageTitle || S.str.appName; document.documentElement.dataset.page = '1'; S.navigated = true;
     const today = ymd(S.now), up = p1Runs(); S.p1Key = up.map(r => r.id).join(',');
+    const nDim = up.filter(r => r.date === today && tripFade(r) === 'dim').length; S.fadeP = {}; fadeSeen();
+    Track.view('list', { pin: S.pin ? 'y' : 'n', dim: nDim > 1 ? '2+' : String(nDim) });
     $('#app').innerHTML = `<div class="wrap p1">
       <header class="top"><div><h1>${esc(S.str.heading || S.str.appName)}</h1>${S.str.tagline ? `<p>${esc(S.str.tagline)}</p>` : ''}</div>
         <button class="qbtn" id="q" aria-label="${esc(S.str.helpTitle)}">?</button></header>
@@ -307,11 +342,12 @@
   const calm1 = () => document.documentElement.classList.toggle('calm', !!$('.list .ticket.go'));
 
   // ---------- pick your stop (docs/research/2026-12-09-pick-your-stop.md) ----------
-  // One pinned station (name + line) for this visit only: sessionStorage, never localStorage, never sent anywhere.
-  // Page 1: "Pick your stop" panel, or the stop card (one block per pass); tickets say "Wilson · 7:07 pm" or dim with "Doesn't stop at Wilson".
+  // One pinned station (name + line) for this visit only: sessionStorage, never localStorage; the station is never sent anywhere (usage counts get its line only).
+  // Page 1: "Plan for Your Stop" panel, or the stop card (one block per pass); tickets say "Wilson · 7:07 pm" or dim with "Doesn't stop at Wilson".
   const PIN = 'sbs_pin';
   const pinGet = () => { try { const p = JSON.parse(sessionStorage.getItem(PIN) || 'null'); return p && p.line && p.name ? p : null; } catch (e) { return null; } };
-  const pinSet = p => { try { if (p) sessionStorage.setItem(PIN, JSON.stringify({ line: p.line, name: p.name })); else sessionStorage.removeItem(PIN); } catch (e) { /* private mode: this page only */ } S.pin = p; };
+  const pinSet = p => { const o = S.pin; if (p ? !o || o.line !== p.line || o.name !== p.name : o) Track.send({ e: 'pin_set', line: (p || o).line, act: !p ? 'clear' : o ? 'change' : 'set' });   // the line only, never the station
+    try { if (p) sessionStorage.setItem(PIN, JSON.stringify({ line: p.line, name: p.name })); else sessionStorage.removeItem(PIN); } catch (e) { /* private mode: this page only */ } S.pin = p; };
   const lineNm = l => { const L = S.lines[l]; return L ? L.label.charAt(0) + L.label.slice(1).toLowerCase() : l; };
   // every stop of every trip from today on: "line|name" -> [{run, k, j, t}] in date + time order (skipped stops are not passes)
   function passIdx() {
@@ -354,7 +390,7 @@
   // the stop card: header in the line colour (stop name + "Change stop"), then one dark block per pass, each a link to that trip
   function pinPanel() {
     const s = S.str, p = S.pin;
-    if (!p) return `<a class="pickp" href="#pick"><span><small>${esc(s.pickWait)}</small><b>${esc(s.pickStop)}</b></span><i aria-hidden="true">›</i></a>`;
+    if (!p) return `<a class="pickp" href="#pick"><span>${s.pickWait ? `<small>${esc(s.pickWait)}</small>` : ''}<b>${esc(s.pickStop)}</b></span><i aria-hidden="true">›</i></a>`;
     const L = S.lines[p.line] || { color: '#565A5C', text: '#fff' }, all = passesAt(p), today = ymd(S.now);
     const ps = all.filter(x => x.run.date === today).concat(all.filter(x => x.run.date > today));   // every upcoming pass, none collapsed (day label handoff)
     // today's passes in the order the train gets there (Dec 9: the 5:15 waits for the late 4:53 to reach Clark/Lake at 5:25 first)
@@ -506,23 +542,24 @@
   //   next leg's first stop in 2 answers (laterSeen), or hideAfterMin+ past the expected end (expEnd: timetable + holiday extra) with no CTA sign
   // - dim: the next leg is live (back-to-back), CTA's answers say it's over (S.done), or past the expected end + 5 (Live.ended's clock) with no sign
   // A trip that crosses midnight belongs to the day it started.
-  function tripFade(run) {
+  const tripFade = run => fadeOf(run)[0];
+  function fadeOf(run) {   // [step, why]; why (usage counts): clock | done | next_leg | live, '' when nothing applies
     try {
-      if (run.parked) return 'normal';
+      if (run.parked) return ['normal', ''];
       const c = chiNow(), H = +(S.cfg && S.cfg.hideAfterMin) || 60;
-      const m = c.day === run.date ? c.min : c.day === addDay(run.date, 1) ? c.min + 1440 : null; if (m == null) return 'normal';
-      const e = expEnd(run); if (e == null || !isFinite(e)) return 'normal';
-      if ((S.endLog && S.endLog[run.id] != null) || (S.arr && S.arr[run.id] != null)) return 'hidden';   // a logged arrival never un-hides
-      if (laterSeen(run)) return 'hidden';
-      if (nextLive(run)) return m > e + H ? 'hidden' : 'dim';
+      const m = c.day === run.date ? c.min : c.day === addDay(run.date, 1) ? c.min + 1440 : null; if (m == null) return ['normal', ''];
+      const e = expEnd(run); if (e == null || !isFinite(e)) return ['normal', ''];
+      if ((S.endLog && S.endLog[run.id] != null) || (S.arr && S.arr[run.id] != null)) return ['hidden', 'done'];   // a logged arrival never un-hides
+      if (laterSeen(run)) return ['hidden', 'next_leg'];
+      if (nextLive(run)) return [m > e + H ? 'hidden' : 'dim', 'next_leg'];
       const lv = S.lv && S.lv[run.id];
       if (lv && lv.on) { const kept = lv.made != null && lvAge(lv) > 180;   // fresh word = normal; a kept "last seen" until it is old
-        if (!kept || lvAge(lv) / 60 < H || m <= e + H) return 'normal'; return 'hidden'; }
-      if (doneAt(run) != null) return 'hidden';
-      if (m > e + H) return 'hidden';
-      if ((S.done && S.done[run.id]) || m > e + 5) return 'dim';
-      return 'normal';
-    } catch (err) { return 'normal'; }
+        if (!kept || lvAge(lv) / 60 < H || m <= e + H) return ['normal', 'live']; return ['hidden', 'clock']; }
+      if (doneAt(run) != null) return ['hidden', 'done'];
+      if (m > e + H) return ['hidden', 'clock'];
+      if (S.done && S.done[run.id]) return ['dim', 'done'];
+      return m > e + 5 ? ['dim', 'clock'] : ['normal', ''];
+    } catch (err) { return ['normal', '']; }
   }
   async function ranLate(run) {
     const q = await ranSeq(run); if (!q || q.all.length < 2) return null;
@@ -739,13 +776,13 @@
 
   // ---------- page 2 ----------
   async function page2(id) {
-    S.page = 2; const via = S.via || 'direct', fromPin = !!S.fromPin; S.via = null; S.fromPin = false; document.documentElement.classList.add('calm');
+    S.page = 2; const via = S.via || 'direct', fromPin = !!S.fromPin, look = via === 'list' ? S.look : ''; S.via = null; S.fromPin = false; document.documentElement.classList.add('calm');
     const run = S.runs.find(r => r.id === id), s = S.str;
     const backBtn = `<button class="back" id="back"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(s.back)}</button>`;
     // show the list directly (history.back is blocked in some embedded viewers), then make the address match without adding a step
     // (docs/research/2026-12-09-back-to-list.md): came from the list = undo that step; shared link = drop #run in place, so the phone's Back leaves
-    const bind = () => { $('#back').onclick = () => { S.lastRun = id; page1();
-      try { if (via === 'list' && history.length > 1) history.back(); else history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* viewer may block */ } }; };
+    const bind = () => { $('#back').onclick = () => { Track.back('button'); S.lastRun = id; page1();
+      try { if ((via === 'list' || via === 'card') && history.length > 1) history.back(); else history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* viewer may block */ } }; };
     if (!run) { $('#app').innerHTML = `<div class="wrap">${backBtn}<p class="note">${esc(s.notFound)}</p></div>`; bind(); return; }
     const L = S.lines[run.line];
     try { await loadLines(run); } catch (e) { $('#app').innerHTML = `<div class="wrap">${backBtn}<p class="note">No map data for this line yet.</p></div>`; bind(); return; }
@@ -798,7 +835,7 @@
     $('#app').innerHTML = dk ? `<div class="wrap p2 dk${up < 0 ? ' up' : ''}${past ? ' past' : ''}" style="--lc:${L.color};--lt:${L.text};--dk:${DK}px"><aside class="lcol">${dock}${side}${stopsL}</aside><div class="tiles">${mapsN}${foot}</div></div>`
       : `${dock}<div class="wrap p2${up < 0 ? ' up' : ''}" style="--lc:${L.color};--lt:${L.text}">${side}<div class="tiles">${mapsN}${stopsL}${foot}</div></div>`;
     syncL2();
-    bind(); $('#q').onclick = openHelp; scrollTo(0, 0); Track.view('trip'); Track.trip(run, via);
+    bind(); $('#q').onclick = openHelp; scrollTo(0, 0); Track.view('trip'); Track.trip(run, via, look);
     if (dk) syncList(); else $('.stops').addEventListener('toggle', e => { if (e.target.open) Track.send({ e: 'list_open' }); });
     document.title = `${tf.t} ${tf.ap} ${L.label.charAt(0) + L.label.slice(1).toLowerCase()} ${(run.parked ? s.parkedAt : s.to).toLowerCase()} ${tdest} · ${s.shortName || s.appName}`;
     if (S.navigated) $('#dock h1').focus({ preventScroll: true }); S.navigated = true;
@@ -1088,7 +1125,7 @@
     const RT = { red: 'Red', blue: 'Blue', brown: 'Brn', green: 'G', orange: 'Org', purple: 'P', pink: 'Pink', yellow: 'Y' };
     const FITMIN = 20, FITBY = 15;   // digest(): delays past FITMIN min (early x3) are checked against the train's other trips today (one fitting FITBY+ min better wins)
     const STALE = 120, GIVEUP = 900, WAITMAX = 25, WAITPREV = 15, PREVMAX = 90, WAITLONG = 180, LATE = 2, POLL = 30000;   // WAITLONG: keep waiting while CTA says not in service yet
-    let lastProg = 0, rej = 'none', seenT, R, T, fix, lastDelay, est = null, lastWhy = null, arrived, everLive, timer, poll, lastSeg = -1, kindWas;
+    let lastProg = 0, rej = 'none', seenT, R, T, fix, lastDelay, est = null, lastWhy = null, arrived, everLive, timer, poll, lastSeg = -1, kindWas, modeWas = 'timetable', wokeBar = 0;   // modeWas: what the bar says, for usage counts
     // pass: last stop CTA recorded the train passing (page opened mid-trip with no usable answer) {j, t}; endJ: trip over but its last stop
     // never confirmed -> index of the last stop it was seen at (null = reached the end); net: the phone has no connection; layover: CTA
     // says not in service but the train passed a station in the last 30 min
@@ -1450,6 +1487,7 @@
     const stoppedLong = () => !!(still && fix && still.k === fix.k && minOf(now()) - still.since >= 2);
     const stoppedNow = () => stoppedLong() && fix.k > 0 && fix.k < T.order.length - 1;
     const ago = s => s < 60 ? `${Math.max(1, Math.round(s / 10) * 10)} s` : `${Math.round(s / 60)} min`;
+    const seenAs = mode => Track.one('live_seen', { e: 'live_seen', mode, reason: rej }, mode);   // each state once per page view
     function paint() {
       if (S.page !== 2) return stop();
       const V = view(), s = S.str, O = T.order;
@@ -1530,6 +1568,8 @@
       // timetable (before it leaves, waiting, not tracked) and none once the signal is lost (the hollow "guess" bulb is gone)
       const showTr = !lostAny && V.kind !== 'wait' && !(V.kind === 'plan' && !pass && est == null);
       const sw = kindWas && kindWas !== V.kind; kindWas = V.kind;
+      modeWas = lostSig && !endGone ? 'lost' : V.kind === 'live' && fix && fix.flt ? 'fault' : { live: 'live', stale: 'last_seen', arrived: 'live' }[V.kind] || 'timetable';
+      if (V.today && (modeWas === 'lost' || modeWas === 'fault') && !document.hidden) seenAs(modeWas);   // a signal lost or a CTA fault while the page is open counts too, not only at 30 s
       if (!showTr) { tr && tr.remove(); S.tr = null; }
       else {
         if (!tr) { tr = document.createElement('div'); tr.id = 'train'; tr.innerHTML = TRAIN; }
@@ -1542,7 +1582,8 @@
       // when the data is shaky, "Arriving" under 1 min); no late line, no app words (the stub word stays for screen readers only).
       if (!bar) { bar = document.createElement('div'); bar.id = 'tbar'; { const e = expEnd(R); if (e != null) bar.dataset.exp = hhmm(e); }   // expected end (expectedAt), for tests/tools only
         bar.innerHTML = `<span class="l2" aria-hidden="true"></span><span class="lk"></span><span class="stub sr"></span><span class="tx"></span><button type="button" class="go" aria-label="${esc(s.showTrain || 'Show train')}">›</button><span class="sr" role="status"></span>`;
-        bar.onclick = e => { if (e.target.closest('a,button')) return; Track.send({ e: 'banner_tap', mode: { plan: 'timetable', wait: 'timetable', live: 'live', stale: 'last_seen', arrived: 'live' }[kindWas] || 'timetable' }); toTrain(true); }; ($('#dock') || document.body).appendChild(bar); }
+        bar.onpointerdown = e => { if (paused && !e.target.closest('a,button')) { wokeBar = Date.now(); Track.send({ e: 'banner_tap', mode: 'paused' }); } };   // counted here: waking redraws the bar, so its click can land elsewhere
+        bar.onclick = e => { if (e.target.closest('a,button')) return; if (Date.now() - wokeBar > 1000) Track.send({ e: 'banner_tap', mode: modeWas }); toTrain(true); }; ($('#dock') || document.body).appendChild(bar); }
       bar.querySelector('.go').hidden = !showTr;   // "Show train" only when there is one
       const p2el = $('.p2'); if (p2el) p2el.classList.toggle('barred', V.kind !== 'arrived');   // over: "Left 3:26 pm" shows again at the top   // the bar is the loud line: the header's "Scheduled" line steps back
       const LC = S.lines[T.info[O[V.seg + 1] ?? O[V.seg]].line]; bar.style.setProperty('--lc', LC.color); bar.style.setProperty('--lt', LC.text);
@@ -1698,9 +1739,9 @@
     // train marker (Dec 9): the holiday light bulb in the line colour, on a paper halo that cuts the line. Lit + slow glow = seen live;
     // unlit grey = guess / stale / paused (look: css/base.css). Same shape as the bulbs in tools/lights.py; never turned with the track.
     const TRAIN = BULB;
-    function start(run, t) { stop(); R = run; T = t; fix = null; lastDelay = 0; est = null; lastWhy = null; arrived = false; everLive = false; lastSeg = -1; lastProg = 0; kindWas = null; rej = 'none';
+    function start(run, t) { stop(); R = run; T = t; fix = null; lastDelay = 0; est = null; lastWhy = null; arrived = false; everLive = false; lastSeg = -1; lastProg = 0; kindWas = null; modeWas = 'timetable'; rej = 'none';
       pass = null; net = false; layover = false; prev = null; pe = null; spk = {}; held = {}; pastT = {}; still = null; mt = null; prevLv = null; seen = {}; stand = null; arrAt = S.arr && S.arr[run.id] != null ? S.arr[run.id] : null; const dn = S.done && S.done[run.id]; endJ = dn && dn.e != null ? dn.e : null;
-      clearTimeout(seenT); if (run.date === ymd(now())) seenT = setTimeout(() => { if (S.page === 2 && R === run) Track.send({ e: 'live_seen', mode: { plan: 'timetable', wait: 'timetable', live: 'live', stale: 'last_seen', arrived: 'live' }[kindWas] || 'timetable', reason: rej }); }, 30000);
+      clearTimeout(seenT); if (run.date === ymd(now())) seenT = setTimeout(() => { if (S.page === 2 && R === run) seenAs(modeWas); }, 30000);
       lastAct = Date.now(); paused = false; const g = ++gen;
       S.tr = null; paint(); refresh().then(() => toTrain()).finally(() => schedule(g)); timer = setInterval(paint, 2000);
       ACTS.forEach(e => addEventListener(e, wake, { passive: true }));

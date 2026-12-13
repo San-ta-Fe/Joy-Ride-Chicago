@@ -8,3 +8,4 @@ tmp-gtfsrt/
 logs/
 .venv/
 .DS_Store
+backups/

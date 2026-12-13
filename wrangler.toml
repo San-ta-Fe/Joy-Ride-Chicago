@@ -7,6 +7,8 @@ compatibility_date = "2026-11-01"
 [assets]
 directory = "."                  # the site itself; files listed in .assetsignore are not served
 binding = "ASSETS"
+run_worker_first = ["/", "/index.html", "/og/*", "/robots.txt", "/sitemap.xml"]   # else Cloudflare serves these without the Worker: no full addresses in link previews, no share counts, no robots/sitemap
+
 
 [[d1_databases]]
 binding = "DB"
