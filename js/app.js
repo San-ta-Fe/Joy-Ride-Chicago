@@ -70,7 +70,7 @@
       if (src) { send({ e: 'src', tag: src.toLowerCase().slice(0, 20) }); try { const u = new URL(location.href); u.searchParams.delete('src'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* ignore */ } }
       addEventListener('error', ev => { if (errs++ < 1 && ev.filename) send({ e: 'js_error', at: ev.filename.split('/').pop().split('?')[0] + ':' + ev.lineno }); });
       // dead_tap: a tap on something that looks tappable but does nothing (one per kind per page view). Real controls are ignored.
-      document.addEventListener('click', e => { const t = e.target; if (!t.closest || t.closest('a,button,[role=button],summary,input,select,label,#tbar,#help,.dk .stops li,.dk .tile [data-i]')) return;   // desktop: stops on the list and map are linked
+      document.addEventListener('click', e => { const t = e.target; if (!t.closest || t.closest('a,button,[role=button],summary,input,select,label,textarea,#tbar,#help,#letter,.band,.toast,.dk .stops li,.dk .tile [data-i]')) return;   // desktop: stops on the list and map are linked
         const tr = document.querySelector('#train svg'), r = tr && tr.getBoundingClientRect();   // the icon lets taps through to the map
         const st = t.closest('.chip,.stops li,.dot,.nb'), k = st && st.dataset.i;   // a passed stop: greyed, no time
         const el = r && r.width && Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) <= 24 ? 'train'
@@ -267,7 +267,7 @@
     if (S.page !== 1) return; const box = $('section.list'); if (!box) return; fadeSeen(); const up = p1Runs(), k = up.map(r => r.id).join(',');
     if (k !== S.p1Key) { S.p1Key = k; box.innerHTML = days(up, false) || `<p class="note">${esc(S.str.empty)}</p>`; }
     else up.filter(r => r.date === ymd(S.now)).forEach(redraw);
-    earlier();
+    earlier(); bandSync();
   }
 
   // page 1 credits: strings `credits: [{h, p: [text | [before, linkText, https url]]}]`
@@ -283,12 +283,12 @@
     Track.view('list', { pin: S.pin ? 'y' : 'n', dim: nDim > 1 ? '2+' : String(nDim) });
     $('#app').innerHTML = `<div class="wrap p1">
       <header class="top"><div><h1>${esc(S.str.heading || S.str.appName)}</h1>${S.str.tagline ? `<p>${esc(S.str.tagline)}</p>` : ''}</div>
-        <button class="qbtn" id="q" aria-label="${esc(S.str.helpTitle)}">?</button></header>
+        ${shareBtn()}</header>
       ${pinPanel()}
       <section class="list" aria-label="Trips">${days(up, false) || `<p class="note">${esc(S.str.empty)}</p>`}</section>
       <div id="past"></div>
-      <footer class="foot">${credits(S.str.credits)}<p>${esc(S.str.footer)}</p></footer></div>`;
-    $('#q').onclick = openHelp; earlier(); calm1();
+      <footer class="foot">${footLinks()}${credits(S.str.credits)}<p>${esc(S.str.footer)}</p></footer></div>${band()}`;
+    bindShare('list'); earlier(); calm1(); bandSync();
     clearInterval(S.p1poll); clearInterval(S.pinT); if (S.pin) S.pinT = setInterval(pinRefresh, 60000 / (S.speed > 1 ? Math.min(S.speed, 10) : 1)); S.lv = S.lv || {};
     const ended = S.runs.filter(r => r.date === today && Live.ended(r)); ended.forEach(r => { (S.p1End = S.p1End || {})[r.id] = 1; }); p1Ran(ended);   // logged arrivals: hide what's done
     S.p1busy = 0; p1Tick(); S.p1poll = setInterval(p1Tick, 60000 / (S.speed > 1 ? Math.min(S.speed, 10) : 1));   // every visit, relay or not (p1Tick)
@@ -708,6 +708,104 @@
     if (S.page === 1) { p1Fade(); pinRefresh(); }
   }
 
+  // ---------- share, footer links, bottom band, feedback letter (docs/research/2026-12-13-share-feedback-handoff.md) ----------
+  // Share replaces "?" in both top bars; help moved to the footer ("How this works"). Shared link: page 1 = the site root, a trip page = its
+  // #run-<id> link, always with ?src=share (counted as a src tag, then dropped from the address by Track.init).
+  const SHARE_ICON = '<svg class="si" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 11V2.5M5.5 6 9 2.5 12.5 6M3.5 9.5v5.5h11V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const shareBtn = () => `<button class="share" id="share" type="button"><i class="str" aria-hidden="true"></i><span class="tg">${SHARE_ICON}<i class="hole" aria-hidden="true"></i><span class="sw">${esc(S.str.share)}</span></span></button>`;
+  function bindShare(page) {
+    const b = $('#share'); if (!b) return;
+    b.onclick = async () => {
+      Track.send({ e: 'share', page });
+      const url = location.origin + location.pathname + '?src=share' + (page === 'trip' ? location.hash : '');
+      const title = page === 'trip' ? document.title : (S.str.pageTitle || S.str.appName);
+      if (navigator.share) { try { await navigator.share({ title, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }   // closed the share sheet: nothing to say
+      let ok = false;
+      try { await navigator.clipboard.writeText(url); ok = true; } catch (e) {
+        try { const t = document.createElement('textarea'); t.value = url; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;opacity:0;top:0'; document.body.appendChild(t); t.select(); ok = document.execCommand('copy'); t.remove(); } catch (e2) { /* nothing more to try */ } }
+      toast(ok ? S.str.copied : url);   // copy blocked: show the link itself so it can be copied by hand
+    };
+  }
+  // a short note at the bottom (ink panel), above page 1's band
+  function toast(msg) {
+    let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+    t.textContent = msg; t.hidden = false; clearTimeout(S.toastT); S.toastT = setTimeout(() => { t.hidden = true; }, 3500);
+  }
+  const fbOn = () => !!(S.cfg && S.cfg.feedbackEndpoint);
+  // footer links on both pages: "How this works" (help) and "Write to us" (only when the feedback endpoint is set)
+  const footLinks = () => `<div class="flinks"><button class="lk" id="howlink" type="button">${esc(S.str.howItWorks)}</button>${fbOn() ? `<button class="lk" data-fb="foot" type="button">${esc(S.str.writeToUs)}</button>` : ''}</div>`;
+  document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('#howlink, [data-fb]'); if (!t) return;
+    if (t.id === 'howlink') openHelp(); else openLetter(); });
+  // page 1's bottom band: the letter button left, "More trains ↓" right (hidden once the last ticket is fully in view); tickets scroll under it
+  const ENVELOPE = '<svg class="env" width="48" height="34" viewBox="0 0 48 34" aria-hidden="true"><rect x="1" y="1" width="46" height="32" rx="3" fill="#C60C30"/><path d="M1.5 3 24 20 46.5 3" fill="#9E0A26"/><path d="M1.5 3 24 20 46.5 3" fill="none" stroke="#9E0A26" stroke-width="2" stroke-linejoin="round"/><circle cx="24" cy="19" r="5" fill="#F9E300"/></svg>';
+  const band = () => `<div class="band" id="band"><div class="in">${fbOn() ? `<button class="wbtn" data-fb="band" type="button">${ENVELOPE}<span>${esc(S.str.writeToUs)}</span></button>` : '<span></span>'}<button class="more" id="more" type="button">${esc(S.str.moreTrains)}<span aria-hidden="true"> ↓</span></button></div></div>`;
+  function bandSync() {
+    const m = $('#more'); if (!m) return; const bd = $('#band'), all = document.querySelectorAll('section.list .ticket'), last = all[all.length - 1];
+    m.hidden = !last || last.getBoundingClientRect().bottom <= bd.getBoundingClientRect().top + 1;
+    m.onclick = () => scrollBy({ top: Math.round(innerHeight * .6), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+  addEventListener('scroll', () => { if (S.page === 1) bandSync(); }, { passive: true });
+  addEventListener('resize', () => { if (S.page === 1) bandSync(); });
+  // trip page: one quiet line under the stop list once the trip shows Completed
+  function rodeIt(done) { const r = $('.rode'); if (r) r.hidden = !done; }
+
+  // the letter: a sheet over the page. Closing (button, dimmed area, Escape, phone Back) keeps the words until they are sent.
+  const FB_CAP = 3, FB_KEY = 'sbs_fb';   // letters per device and day (privacy: no IPs on the server, so the cap lives here)
+  const fbCount = () => { try { const o = JSON.parse(localStorage.getItem(FB_KEY) || '{}'); return o.d === ymd(new Date()) ? o.n || 0 : 0; } catch (e) { return 0; } };
+  const fbAdd = () => { try { localStorage.setItem(FB_KEY, JSON.stringify({ d: ymd(new Date()), n: fbCount() + 1 })); } catch (e) { /* storage blocked */ } };
+  function letterEl() {
+    let el = $('#letter'); if (el) return el; const s = S.str;
+    el = document.createElement('div'); el.id = 'letter'; el.className = 'letter'; el.hidden = true;
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'lt-dear');
+    el.innerHTML = `<div class="lsheet"><button class="lclose" id="lclose" type="button"><span aria-hidden="true">✕ </span>${esc(s.closeLetter)}</button>
+      <form class="paper" id="lform" novalidate><p class="dear" id="lt-dear">${esc(s.dearLine)}</p>
+        <label class="sr" for="lt-text">${esc(s.writeToUs)}</label><textarea id="lt-text" maxlength="1000" rows="6"></textarea>
+        <p class="cnt" id="lt-cnt" aria-live="polite" hidden></p>
+        <p class="wb"><label for="lt-mail">${esc(s.writeBack)}</label><input id="lt-mail" type="email" inputmode="email" autocomplete="email" placeholder="${esc(s.emailOptional)}"></p>
+        <p class="hp" aria-hidden="true"><label>Website <input id="lt-web" type="text" name="website" tabindex="-1" autocomplete="off"></label></p>
+        <p class="lerr" id="lt-err" role="alert" hidden></p>
+        <button class="send" id="lt-send" type="submit">${esc(s.send)}</button></form>
+      <div class="paper sent" id="lt-sent" hidden><p class="stampr">${esc(s.sentTitle)}</p><p class="sb">${esc(s.sentBody)}</p><button class="send" id="lt-done" type="button">${esc(s.backToTrains)}</button></div></div>`;
+    document.body.appendChild(el);
+    const ta = $('#lt-text'), cnt = $('#lt-cnt'), err = $('#lt-err'), mail = $('#lt-mail');
+    ta.oninput = () => { const n = ta.value.length; cnt.hidden = n < 900; cnt.textContent = s.letterCount.replace('{n}', n); err.hidden = true; };
+    $('#lclose').onclick = () => closeLetter(); $('#lt-done').onclick = () => closeLetter();
+    el.onclick = e => { if (e.target === el) closeLetter(); };
+    el.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); closeLetter(); } };
+    $('#lform').onsubmit = async e => {
+      e.preventDefault(); const text = ta.value.trim(), email = mail.value.trim(), say = m => { err.textContent = m; err.hidden = false; };
+      if (!text) { say(s.letterEmpty); ta.focus(); return; }
+      if (email && !/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(email)) { say(s.emailBad); mail.focus(); return; }
+      if (fbCount() >= FB_CAP) { say(s.letterCap); return; }
+      const btn = $('#lt-send'); btn.disabled = true;
+      try {
+        const r = await fetch(S.cfg.feedbackEndpoint, { method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ text, email, page: S.page === 2 && S.cur ? S.cur.run.id : 'list', hp: $('#lt-web').value, v: String(S.cfg.version || '') }) });
+        if (!r.ok) throw new Error('status ' + r.status);
+        fbAdd(); Track.send({ e: 'feedback_sent', page: S.page === 2 ? 'trip' : 'list' });
+        ta.value = ''; mail.value = ''; cnt.hidden = true; err.hidden = true; $('#lform').hidden = true; $('#lt-sent').hidden = false; $('#lt-done').focus();
+      } catch (x) { say(s.sendFail); } finally { btn.disabled = false; }
+    };
+    return el;
+  }
+  function openLetter() {
+    if (!fbOn()) return; const el = letterEl();
+    if (!el.hidden) return;
+    Track.send({ e: 'feedback_open', page: S.page === 2 ? 'trip' : 'list' });
+    $('#lform').hidden = false; $('#lt-sent').hidden = true; $('#lt-err').hidden = true;
+    S.letterOpener = document.activeElement; el.hidden = false; document.documentElement.classList.add('lettering');
+    requestAnimationFrame(() => el.classList.add('open'));
+    try { history.pushState({ letter: 1 }, ''); S.letterPushed = true; } catch (e) { S.letterPushed = false; }   // the phone's Back closes it
+    $('#lt-text').focus({ preventScroll: true });
+  }
+  function closeLetter(fromBack) {
+    const el = $('#letter'); if (!el || el.hidden) return;
+    el.classList.remove('open'); el.hidden = true; document.documentElement.classList.remove('lettering');
+    if (!fromBack && S.letterPushed) { S.letterPushed = false; S.skipPop = true; history.back(); }   // take our history step back off
+    S.letterPushed = false; const o = S.letterOpener; if (o && o.isConnected) o.focus({ preventScroll: true });
+  }
+  addEventListener('popstate', () => { if (S.skipPop) { S.skipPop = false; return; } const el = $('#letter'); if (el && !el.hidden) closeLetter(true); });
+
   function openHelp() {
     Track.send({ e: 'help_open' });
     const h = $('#help'), s = S.str;
@@ -845,15 +943,15 @@
       holNote(run, past), linked(run, 'prev')]
       .filter(Boolean).join('');
     document.documentElement.dataset.page = '2';
-    const dock = `<div id="dock" style="--lc:${L.color};--lt:${L.text}"><div class="nav">${backBtn}<button class="qbtn" id="q" aria-label="${esc(s.helpTitle)}">?</button></div>${tripHead}${sBar}</div>`;
+    const dock = `<div id="dock" style="--lc:${L.color};--lt:${L.text}"><div class="nav">${backBtn}${shareBtn()}</div>${tripHead}${sBar}</div>`;
     const side = `<div class="side"><div class="meta">${meta}</div></div>`, mapsN = up < 0 ? linked(run, 'next') + maps : maps + linked(run, 'next');
-    const stopsL = `<details class="stops"${dk ? ' open' : ''}><summary>${esc(s.asList)}</summary><p class="lt" hidden></p><ol>${listItems}</ol></details>`;
-    const foot = `<footer class="foot"><p>${esc(s.mapCredit)}</p>${s.dataCredit ? `<p>${esc(s.dataCredit)}</p>` : ''}<p>${esc(s.footer)}</p></footer>`;
+    const stopsL = `<details class="stops"${dk ? ' open' : ''}><summary>${esc(s.asList)}</summary><p class="lt" hidden></p><ol>${listItems}</ol></details>${fbOn() ? `<p class="rode" hidden><button class="lk" data-fb="rode">${esc(s.rodeIt)}</button></p>` : ''}`;
+    const foot = `<footer class="foot">${footLinks()}<p>${esc(s.mapCredit)}</p>${s.dataCredit ? `<p>${esc(s.dataCredit)}</p>` : ''}<p>${esc(s.footer)}</p></footer>`;
     // desktop: the same pieces in two columns: the bar, notes and stop list (travel order, scrolls on its own) left; the map right
     $('#app').innerHTML = dk ? `<div class="wrap p2 dk${up < 0 ? ' up' : ''}${past ? ' past' : ''}" style="--lc:${L.color};--lt:${L.text};--dk:${DK}px"><aside class="lcol">${dock}${side}${stopsL}</aside><div class="tiles">${mapsN}${foot}</div></div>`
       : `${dock}<div class="wrap p2${up < 0 ? ' up' : ''}" style="--lc:${L.color};--lt:${L.text}">${side}<div class="tiles">${mapsN}${stopsL}${foot}</div></div>`;
     syncL2();
-    bind(); $('#q').onclick = openHelp; scrollTo(0, 0); Track.view('trip'); Track.trip(run, via, look);
+    bind(); bindShare('trip'); scrollTo(0, 0); Track.view('trip'); Track.trip(run, via, look);
     if (dk) syncList(); else $('.stops').addEventListener('toggle', e => { if (e.target.open) Track.send({ e: 'list_open' }); });
     document.title = `${tf.t} ${tf.ap} ${L.label.charAt(0) + L.label.slice(1).toLowerCase()} ${(run.parked ? s.parkedAt : s.to).toLowerCase()} ${tdest} · ${s.shortName || s.appName}`;
     if (S.navigated) $('#dock h1').focus({ preventScroll: true }); S.navigated = true;
@@ -890,6 +988,7 @@
     b.querySelector('.l2').innerHTML = lb === s.parkedAt ? l2(s.parkedAt.charAt(0) + s.parkedAt.slice(1).toLowerCase(), h.querySelector('b').textContent, tt)
       : b.dataset.static === 'past' ? l2(s.completed, '', s.leftLower + ' ' + tt, [ran ? s.xRan.replace('{n}', ran) : ''], est)   // past: "Completed · left 1:26 pm · ran 13 min late"
       : l2(s.departs, h.querySelector('b').textContent, tt, [], est);   // future: "Departs Kimball 1:13 pm"
+    rodeIt(b.dataset.static === 'past');
   }
   // desktop: stop list and map stay in step. Hover or click a row = ring that stop's dot (a click also scrolls the map to it);
   // click a stop on the map = ring it and scroll the list to its row.
@@ -1680,7 +1779,7 @@
           else { lb = s.scheduledAt; tm = ap(t0); }   // never seen (2.1): "Scheduled O'Hare 4:17 pm · not tracked", no next stop guessed from the timetable
           x.push(net ? s.xNoConn : everLive ? s.xNoSignal : pass || est != null ? lateX(d) : s.xNotTracked); }
         if (paused) x.splice(0, x.length, s.xPaused);
-        bar.querySelector('.l2').innerHTML = l2(lb, stp, tm, x, es);
+        bar.querySelector('.l2').innerHTML = l2(lb, stp, tm, x, es); rodeIt(lb === s.completed);
         const lk = txt.includes('target="_blank"') ? ctaSmall() : ''; if (bar.querySelector('.lk').innerHTML !== lk) bar.querySelector('.lk').innerHTML = lk; }
       // how late (tucked away): the stop list says it for chasers; data-late for tests/tools
       const lateNow = (V.kind === 'live' || V.kind === 'stale' || (V.kind === 'plan' && est != null)) && V.delay >= LATE ? s.runningLate.replace('{n}', Math.round(V.delay)) : '';

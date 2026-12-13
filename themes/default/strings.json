@@ -1,6 +1,6 @@
 {
   "appName": "Stop by Stop",
-  "heading": "Pick your train ticket",
+  "heading": "Preview + Track All Trains",
   "tagline": "",
   "to": "TO",
   "parkedAt": "PARKED AT",
@@ -117,10 +117,11 @@
   "stubPaused": "PAUSED",
   "paused": "Live times paused.",
   "tapLive": "Tap anywhere to update.",
+  "ownerMode": "Owner mode — not counted. Undo: ?me=0",
   "helpSmall": [
     "Not made or endorsed by the CTA.",
     "Map based on the CTA 'L' system map.",
-    "We count visits and taps to improve the site: nothing personal, no cookies."
+    "We count page visits and taps to improve the site. No personal data, no cookies, no ID."
   ],
   "passedAt": "Passed {stop} at {t}",
   "noConn": "No connection.",
@@ -200,5 +201,24 @@
   "prevRanLate": "Earlier trip ran late.",
   "xPrevLate": "earlier trip ran late",
   "notLeft": "Not left yet",
-  "orLater": "or later"
+  "orLater": "or later",
+  "share": "Share",
+  "copied": "Link copied. Paste it anywhere.",
+  "howItWorks": "How this works",
+  "writeToUs": "Write to us",
+  "dearLine": "Hi there,",
+  "writeBack": "Write back to",
+  "emailOptional": "email (optional)",
+  "send": "Send it",
+  "closeLetter": "Close",
+  "sentTitle": "RECEIVED",
+  "sentBody": "Thanks, we got it.",
+  "backToTrains": "Back to trains",
+  "sendFail": "Couldn’t send. Your words are still here: try again in a minute.",
+  "letterEmpty": "Write a few words first.",
+  "emailBad": "That email doesn’t look right. Fix it, or leave it empty.",
+  "letterCap": "That’s a lot of letters today. Please try again tomorrow.",
+  "letterCount": "{n} of 1000",
+  "moreTrains": "More trains",
+  "rodeIt": "Rode it? Write to us how it went."
 }

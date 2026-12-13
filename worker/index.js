@@ -3,6 +3,8 @@
 //   POST /api/hit           one event {e, ...fixed fields}; only allow-listed values are kept
 //   GET  /admin/stats       7-day summary, tap % by design version and by day, then totals (needs ?key=ADMIN_KEY);
 //                           &format=csv to export, &days=N, &v=29 (that version and later), &pod=pm,eve (parts of the day)
+//   POST /api/feedback      a rider's letter {text (1-1000 chars), email (optional), page (list | trip id), hp (honeypot), v}; stored in D1 table feedback
+//   GET  /admin/feedback    the letters, newest first (needs ?key=ADMIN_KEY)
 //   GET  /admin/export      everything, all days, as one JSON download (needs ?key=); &tables=counts,passed,cta_log; &format=csv = counts only
 //   GET  / and /og/*        the site, with share_preview counted when a chat app's link-preview fetcher asks (wrangler.toml run_worker_first);
 //                           / also gets full canonical/og/JSON-LD addresses and a plain-text block (trips, stations) inside #app for search
@@ -46,6 +48,9 @@ export const EVENTS = {
   cta_follow: { line: pick(LINES) },
   fade_change: { to: pick(['dim', 'hide', 'undim', 'unhide']), why: pick(['clock', 'done', 'next_leg', 'live']) },
   engaged: { page: pick(['list', 'trip']) },
+  share: { page: pick(['list', 'trip']) },               // the Share button (Dec 13); shared links come back as src tag "share"
+  feedback_open: { page: pick(['list', 'trip']) },       // the letter opened; counts only, never the words
+  feedback_sent: { page: pick(['list', 'trip']) },
 };                                                       // share_preview is counted by the Worker only, so it isn't here: /api/hit drops it
 
 // design version (config.json "version"): digits and dots, up to 8 characters; anything else (or none) counts as "other"
@@ -105,6 +110,11 @@ export default {
       if (c && env.DB) await count(env, c.event, c.key);
       return new Response(null, { status: 204 });
     }
+    if (url.pathname === '/api/feedback') return feedback(req, env);
+    if (url.pathname === '/admin/feedback') {
+      if (!env.ADMIN_KEY || url.searchParams.get('key') !== env.ADMIN_KEY) return new Response('Not found', { status: 404 });
+      return letters(env);
+    }
     if (url.pathname === '/api/live') return live(url, env);
     if (url.pathname === '/api/ran') return ran(url, env);
     if (url.pathname === '/admin/log') {
@@ -136,6 +146,7 @@ export default {
       await env.DB.prepare('DELETE FROM counts WHERE day < ?').bind(day(new Date(Date.now() - 400 * 864e5))).run();
       await env.DB.prepare('DELETE FROM cta_log WHERE day < ?').bind(day(new Date(Date.now() - 60 * 864e5))).run();
       await env.DB.prepare('DELETE FROM passed WHERE day < ?').bind(day(new Date(Date.now() - 400 * 864e5))).run();
+      await env.DB.prepare('DELETE FROM feedback WHERE day < ?').bind(day(new Date(Date.now() - 400 * 864e5))).run().catch(() => {});
       return;
     }
     await pollDue(env);                   // every minute
@@ -214,7 +225,7 @@ function csv(rows) {
 
 // everything, all days: {exported_at, version_of_export, tables: {counts, passed, cta_log}, rows: {table: how many}}. Streamed page by page
 // (by rowid, so rows the timer adds meanwhile can't shift a page); a cut-off download isn't valid JSON, so it can't pass for a full one.
-const TABLES = { counts: 5000, passed: 5000, cta_log: 1000 };   // rows per page: cta_log rows are big (D1 answers stay well under 50 MB)
+const TABLES = { counts: 5000, passed: 5000, cta_log: 1000, feedback: 1000 };   // rows per page: cta_log rows are big (D1 answers stay well under 50 MB)
 function exportAll(url, env) {
   const want = (url.searchParams.get('tables') || '').split(',').filter(t => Object.hasOwn(TABLES, t)), csvOut = url.searchParams.get('format') === 'csv', enc = new TextEncoder();
   const list = csvOut ? ['counts'] : want.length ? want : Object.keys(TABLES), rows = {}; let i = 0, last = 0, started = false;
@@ -535,8 +546,8 @@ export function seoBlock(runs, stations, lines, str, today) {
     : `${lineName(r.line)} · ${escH(start(r) || '')} to ${escH(r.toLabel || r.to)}${r.after ? `, same train goes on from the ${lineName(byId[r.after] ? byId[r.after].line : r.line)}` : r.depart ? `, leaves ${fmtTime(r.depart)}` : ''}`;
   const used = [...new Set((up.length ? up : runs).map(r => r.line))].filter(l => stations[l]);
   const help = (str.help || []).slice(0, 3).map(([a, b]) => `<p><b>${escH(a)}</b> ${escH(b)}</p>`).join('');
-  return '<div class="wrap seo"><h1>CTA Holiday Train schedule, stop by stop</h1>' +
-    '<p>See when the CTA Holiday Train reaches every station, on a map of the line. Times are estimates from the timetable; on the day, follow the train live.</p>' + help +
+  return '<div class="wrap seo"><h1>Chicago Holiday Train schedule, stop by stop</h1>' +
+    '<p>See when Chicago\'s CTA Holiday Train reaches every station, on a map of the line. Times are estimates from the timetable; on the day, follow the train live.</p>' + help +
     '<h2>Upcoming trips</h2>' + (up.length ? `<ul>${up.map(r => `<li><b>${fmtDay(r.date)}</b> · ${trip(r)}</li>`).join('')}</ul>` : '<p>No more trips this season.</p>') +
     '<h2>Stations</h2>' + used.map(l => `<h3>${lineName(l)}</h3><p>${stations[l].map(escH).join(' · ')}</p>`).join('') +
     '<noscript><p>Turn on JavaScript to see the map. Times above are from the timetable.</p></noscript>' +
@@ -547,4 +558,36 @@ async function homeBlock(env, base) {
   const runs = runsJ.runs || [], today = day(), up = runs.filter(r => r.date >= today), ls = [...new Set((up.length ? up : runs).map(r => r.line))];
   const stations = Object.fromEntries(await Promise.all(ls.map(async l => [l, ((await getAsset(env, base, `/data/stations_${l}.json`).catch(() => ({}))).stations || []).map(s => s.name)])));
   return seoBlock(runs, stations, lines, str, today);
+}
+
+// ---------- letters from riders ("Write to us", docs/research/2026-12-13-share-feedback-handoff.md) ----------
+// Kept: the words, an optional email to write back, the page, the design version and the Chicago day. Nothing about the sender
+// (no IP, no user agent). Spam: a hidden honeypot field (a filled one is answered "ok" and dropped) and a per-device cap in the app.
+export function checkLetter(b) {
+  if (!b || typeof b !== 'object') return { err: 'bad' };
+  const text = typeof b.text === 'string' ? b.text.trim() : '', email = typeof b.email === 'string' ? b.email.trim() : '';
+  if (!text || text.length > 1000) return { err: 'text' };
+  if (email && (email.length > 254 || !/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(email))) return { err: 'email' };
+  const page = typeof b.page === 'string' && /^(list|[\w-]{1,40})$/.test(b.page) ? b.page : null;
+  if (!page) return { err: 'page' };
+  return { text, email, page, v: ver(b.v), spam: typeof b.hp === 'string' && b.hp.trim() !== '' };
+}
+async function feedback(req, env) {
+  const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+  if (req.method !== 'POST') return new Response(null, { status: 405 });
+  const raw = await req.text(); if (raw.length > 6000) return J({ ok: false, err: 'size' }, 413);
+  let body; try { body = JSON.parse(raw); } catch (e) { return J({ ok: false, err: 'json' }, 400); }
+  const c = checkLetter(body); if (c.err) return J({ ok: false, err: c.err }, 400);
+  if (c.spam || isBot(req.headers.get('user-agent'))) return J({ ok: true });   // looks sent, isn't kept
+  if (!env.DB) return J({ ok: false, err: 'store' }, 503);
+  await env.DB.prepare('INSERT INTO feedback (day, text, email, page, v) VALUES (?, ?, ?, ?, ?)').bind(day(), c.text, c.email, c.page, c.v).run();
+  return J({ ok: true });
+}
+async function letters(env) {
+  const { results } = await env.DB.prepare('SELECT id, day, text, email, page, v FROM feedback ORDER BY id DESC LIMIT 500').all();
+  const rows = results.map(r => `<tr><td>${escH(r.day)}</td><td>${escH(r.page)}</td><td style="white-space:pre-wrap">${escH(r.text)}</td><td>${r.email ? `<a href="mailto:${escH(r.email)}">${escH(r.email)}</a>` : ''}</td><td>${escH(r.v)}</td></tr>`).join('');
+  return new Response(`<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Letters</title>
+<style>body{font:15px/1.4 system-ui,sans-serif;margin:16px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ccc;padding:6px;text-align:left;vertical-align:top}</style>
+<h1>Letters (${results.length})</h1>${results.length ? `<table><tr><th>Day</th><th>Page</th><th>Letter</th><th>Write back to</th><th>v</th></tr>${rows}</table>` : '<p>No letters yet.</p>'}`,
+    { headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'cache-control': 'no-store' } });
 }

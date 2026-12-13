@@ -24,7 +24,7 @@ crons = ["* * * * *", "17 9 * * *"]   # every minute: poll CTA for trips in thei
 
 [vars]
 # ?src= tags you print on QR codes / use in shared links. Anything else is counted as "other".
-SRC_TAGS = "qr-poster,qr-flyer,facebook,instagram,newsletter,friend"
+SRC_TAGS = "qr-poster,qr-flyer,qr-red,qr-prp,facebook,instagram,newsletter,friend"
 
 routes = [
   { pattern = "yourdomain.com", custom_domain = true },
