@@ -2,7 +2,10 @@
 @import url('lights.css');
 /* the light frame (screen edges only) replaces the top rule; keep content clear of the frame */
 .rule { height: 34px; border: 0; }
-:root { --gutter: 20px; }
+:root { --gutter: 20px; --day-top: 34px; }   /* day headers stick just under the top string of lights */
+/* paper behind the top lights, so rows scrolling away don't show above a stuck day header; the gift tag's string stays in front */
+.wrap.p1::before { content: ''; position: fixed; left: 0; right: 0; top: 0; z-index: 4; height: var(--day-top); background: var(--bg); }
+.p1 .top .share { z-index: 4; }
 /* Dec 13 (Z): top and bottom lights only, no side strings (lights.css stays generated; hidden here) */
 .decor .l, .decor .r { display: none; }
 .wrap { padding-bottom: 60px; }

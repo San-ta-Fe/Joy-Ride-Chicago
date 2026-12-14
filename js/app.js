@@ -17,21 +17,34 @@
   const dayLabel = s => { const [y, m, d] = s.split('-').map(Number); const dt = new Date(y, m - 1, d);
     return dt.toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + dt.toLocaleDateString('en-US', { month: 'short' }) + ' ' + d; };
   const longLabel = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }); };
-  // the day a train runs, by the date in Chicago (schedule times are Chicago times; a phone in another zone must not move a train to another day)
-  const chiYmd = d => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d).map(x => [x.type, x.value])); return p.year + '-' + p.month + '-' + p.day; };
+  // Chicago date and clock for a moment. Schedule and CTA times are Chicago times: a phone in another zone must not move a train to another
+  // day or hour, so every "today" and "minutes now" goes through these two (day/date handoff, Dec 13), never the phone's own zone.
+  const CHI_F = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const chiParts = d => Object.fromEntries(CHI_F.formatToParts(d).map(x => [x.type, x.value]));
+  const chiYmd = d => { const p = chiParts(d); return p.year + '-' + p.month + '-' + p.day; };
+  const chiMin = d => { const p = chiParts(d); return (+p.hour % 24) * 60 + +p.minute + (+p.second || 0) / 60; };   // minutes after midnight
+  // ?now=2026-12-10T15:07 (previews, tests) is Chicago time on any machine; with an offset (...-08:00, %2B09:00, Z) it is that exact moment
+  const chiDate = v => { if (/(Z|[+-]\d\d:\d\d)$/i.test(v)) return new Date(v); const u = new Date((v.length > 10 ? v : v + 'T00:00') + 'Z');
+    return new Date(2 * u - new Date(chiYmd(u) + 'T00:00Z') - chiMin(u) * 60000); };
   const addDay = (s, n) => { const [y, m, d] = s.split('-').map(Number); return ymd(new Date(y, m - 1, d + n)); };
-  // day label after a time (docs/research/day-label-handoff.md): TODAY / TOMORROW / FRI DEC 11 (short FRI 11 on narrow screens) + the spoken form
-  function dayTag(date) {
-    const s = S.str, t = chiYmd(S.now), [y, m, d] = date.split('-').map(Number), dt = new Date(y, m - 1, d);
-    if (date === t) return { l: s.today, sh: s.today, a: s.todayA };
-    if (date === addDay(t, 1)) return { l: s.tomorrow, sh: s.tomorrow, a: s.tomorrowA };
-    return { l: dayLabel(date).toUpperCase(), sh: (dt.toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + d).toUpperCase(), a: longLabel(date).replace(/,/g, '') };
+  const wkday = date => dayLabel(date).split(' ')[0].toUpperCase();   // "MON"
+  const spokenDay = date => longLabel(date).replace(/,/g, '');          // "Monday December 14"
+  // the day header of both lists: "TODAY · SUN DEC 13", "TOMORROW · MON DEC 14", "TUE DEC 15" (day/date handoff, Dec 13)
+  function dayHead(date) {
+    const s = S.str, t = chiYmd(S.now), l = dayLabel(date).toUpperCase();
+    return date === t ? s.today + ' · ' + l : date === addDay(t, 1) ? s.tomorrow + ' · ' + l : l;
   }
-  // one time line for the stop card and the ticket: big time, AM/PM, day label on the same baseline; aria-label "3:58 PM, today"
+  // one time line for the stop card and the ticket: big time, AM/PM, then `extra` on the same baseline; aria-label "3:17 PM, Monday December 14".
+  // The day itself is said by the day header (both lists), the weekday after AM/PM (card) and the "DEPARTS · MON 14" line (ticket)
   function timeLine(f, date, cls, extra) {
-    const g = dayTag(date), tx = f.t.replace(/^~/, '');
-    // --ll: the long label's length; CSS shows it only where it fits after AM/PM, else the short one (no resize JS)
-    return `<span class="${cls} tline" aria-label="${esc(tx + ' ' + f.ap + ', ' + g.a)}"><b>${f.t}</b><span class="ad" style="--ll:${g.l.length}"><small>${f.ap}</small><span class="dl" aria-hidden="true"><span class="dl-l">${esc(g.l)}</span><span class="dl-s">${esc(g.sh)}</span></span>${extra || ''}</span></span>`;
+    return `<span class="${cls} tline" aria-label="${esc(f.t.replace(/^~/, '') + ' ' + f.ap + ', ' + spokenDay(date))}"><b>${f.t}</b><small>${f.ap}</small>${extra || ''}</span>`;
+  }
+
+  // the small top line, one wording for the ticket and the trip page: "DEPARTS · TUE 15" / "DEPARTS · TODAY"; a parked train "PARKED · SAT 12"
+  // (capitals by CSS). The date is bold ink, the word before it quiet.
+  function departLine(run) {
+    const s = S.str, t = run.date === chiYmd(S.now) ? s.today : wkday(run.date) + ' ' + +run.date.slice(8);
+    return `${esc(run.parked ? s.parked : s.departs)} · <b>${esc(t)}</b>`;
   }
 
   // ---------- skipped stops (data/skips.json) ----------
@@ -75,7 +88,7 @@
         const st = t.closest('.chip,.stops li,.dot,.nb'), k = st && st.dataset.i;   // a passed stop: greyed, no time
         const el = r && r.width && Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) <= 24 ? 'train'
           : st && k && document.querySelector(`.chip[data-i="${k}"][data-st="past"]`) ? 'past_stop' : t.closest('.chip b') ? 'time_chip' : st ? 'station'
-          : t.closest('.dt,h2.day') ? 'date' : t.closest('.ticket.dim') ? 'dim_text' : t.closest('.ticket') ? 'ticket_text'
+          : t.closest('.dt,.dayh') ? 'date' : t.closest('.ticket.dim') ? 'dim_text' : t.closest('.ticket') ? 'ticket_text'
           : t.closest('.zoom,.lchip,.santa-t,.sknote,.change,.pst,.ran') ? 'other' : t.closest('.tile') ? 'map' : '';
         if (el) one('dead_tap', { e: 'dead_tap', el }, el); });
       // engaged: the first real input on a page view (bots almost never send one; a page scrolling by itself isn't input)
@@ -96,7 +109,7 @@
     const one = (kind, o, sub = '') => { if (once[kind + sub]) return; once[kind + sub] = 1; send(o); };
     const ref = () => { try { const h = new URL(document.referrer).hostname.replace(/^www\./, ''); return h && h !== location.hostname ? h.slice(0, 40) : ''; } catch (e) { return ''; } };
     const w = () => innerWidth < 600 ? 's' : innerWidth < 1000 ? 'm' : 'l';
-    const when = d => { const t = ymd(S.now); if (d < t) return 'past'; if (d === t) return 'today';
+    const when = d => { const t = chiYmd(S.now); if (d < t) return 'past'; if (d === t) return 'today';
       const n = (new Date(d + 'T12:00') - new Date(t + 'T12:00')) / 864e5; return n <= 7 ? '1-7d' : '8d+'; };
     return { init, send, one,
       view: (page, more) => { once = {}; trip = page === 'trip'; send({ e: 'view', page, ref: ref(), w: w(), inst: inst(), ...more }); },
@@ -120,17 +133,17 @@
       S.lines = lines; S.runs = runs.runs || [];
       if (theme !== 'default') await new Promise(r => { const l = $('#theme-css'); l.onload = l.onerror = r; l.href = 'themes/' + theme + '/theme.css'; });
       document.documentElement.dataset.theme = theme;
-      S.now = params.get('now') ? new Date(params.get('now')) : new Date();
+      S.now = params.get('now') ? chiDate(params.get('now')) : new Date();
       S.t0 = Date.now(); S.n0 = S.now.getTime(); S.speed = +params.get('speed') || 1;
       const m = params.get('mode') || S.cfg.mode || 'auto';
-      const h = S.now.getHours();
+      const h = Math.floor(chiMin(S.now) / 60);
       S.mode = m === 'auto' ? ((matchMedia('(prefers-color-scheme: dark)').matches || h >= 17 || h < 7) ? 'night' : 'day') : m;
       document.documentElement.classList.toggle('night', S.mode === 'night');
       S.stations = {}; S.pin = pinGet();
       document.title = S.str.pageTitle || S.str.appName;
       addEventListener('hashchange', route);
       let rt, lastW = innerWidth; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (S.page === 2 && innerWidth !== lastW) { lastW = innerWidth; route(); } }, 150); });
-      const today = ymd(S.now);
+      const today = chiYmd(S.now);
       await Promise.all([...new Set(S.runs.flatMap(r => legsOf(r).map(l => l.line)))].map(l => getJSON('data/stations_' + l + '.json').then(j => { S.stations[l] = j; }).catch(() => {}))
         .concat(getJSON('data/holiday_times.json').then(j => { S.hol = j; }).catch(() => { S.hol = {}; })));   // the holiday train's usual delay (expectedAt)
       await linkTrips();
@@ -186,7 +199,7 @@
     // Dec 11 risk fixes (docs/pm/hide-to-simplify-plan.md): no glow from the clock alone, only what CTA says (lv); the same train's next trip
     // live (back-to-back legs, nextLive) = this one stops glowing and dims. pk: train parked at one station (photos), no ride, never live
     // past (in the Earlier trips fold: an earlier day, or completed today): the time CTA logged it leaving, else the timetable, as its trip page
-    const pk = !!run.parked, lf = past && !pk && S.ranDep ? S.ranDep[run.id] : null, t = fmt(lf != null ? Math.round(lf) : hm(run.depart)), today = run.date === ymd(S.now), nl = today && !past && !pk && nextLive(run);
+    const pk = !!run.parked, lf = past && !pk && S.ranDep ? S.ranDep[run.id] : null, t = fmt(lf != null ? Math.round(lf) : hm(run.depart)), today = run.date === chiYmd(S.now), nl = today && !past && !pk && nextLive(run);
     const lv = today && !past && !pk && !nl && S.lv && S.lv[run.id], go = !!(lv && lv.on);
     const fade = today && !past ? tripFade(run) : 'normal', dimC = fade === 'dim' ? ' dim' : '';   // dim, then hide (Phase 1.4): only finished trips fade
     const shortN = (line, n) => { const x = S.stations[line] && S.stations[line].stations.find(y => y.name === n); return (x && x.shortName) || n; };
@@ -219,7 +232,7 @@
     // Phase 1.3: the departure time only (no completion time, no "Ran about N min late"); a trip finished today dims instead.
     // A ticket in the Earlier trips fold (Dec 13, Z): "Completed · left" + the PAST stamp
     const nlT = today && !past && !pk && !go && fade === 'normal' && !!(S.lv && S.lv[run.id] && S.lv[run.id].nl);   // 2.3: CTA says it hasn't left, past its time
-    const inner = `<div class="body">${date}<div class="nx">${pk ? '' : bulb(false)}<small>${esc(pk ? s.parkedAt : past ? s.completed + ' · ' + s.leftLower : go ? s.scheduledAt : nlT ? s.notLeft : s.departs)}</small></div>
+    const inner = `<div class="body">${date}<div class="nx">${pk ? '' : bulb(false)}<small>${past && !pk ? esc(s.completed + ' · ' + s.leftLower) : go ? esc(s.scheduledAt) : nlT ? esc(s.notLeft) : departLine(run)}</small></div>
       ${timeLine(t, run.date, 'when', go ? `<span class="tag run">${esc(s.onTheWay)}</span>` : '')}
       <div class="from">${pk ? `<b>${esc(run.toLabel || dest)}</b>` : route}</div>
       ${pinH}</div>${santaTag(sa)}
@@ -229,14 +242,14 @@
     return `<a class="ticket${go ? ' go' : ''}${dimC}${sa.length ? ' has-santa' : ''}${pinC}" data-late="${esc(lateA)}" data-fade="${fade}" href="#run-${encodeURIComponent(run.id)}" aria-label="${esc((go ? s.onTheWay + ', ' : nlT ? s.notLeft + ', ' : '') + aria + (pinT ? '. ' + pinT : ''))}">${inner}</a>`;
   }
 
-  // tickets grouped by day under a dashed day divider (like the "continues below" bars)
-  function days(runs, past) {
-    let d = null;
-    return runs.map(r => (r.date !== d ? (d = r.date, `<h2 class="day"><span>${esc(dayLabel(r.date))}</span></h2>`) : '') + ((S.tkH = S.tkH || {})[r.id] = ticket(r, past))).join('');
-  }
+  // one group per day: the day header, then that day's rows. Used by the ticket list, the Earlier trips fold and the stop card. Each group
+  // is its own box so the sticky header holds only while its day is on screen. items: [{date, h}] already in date order
+  const dayGroups = items => { const g = []; items.forEach(x => { const l = g[g.length - 1]; if (l && l.d === x.date) l.h += x.h; else g.push({ d: x.date, h: x.h }); });
+    return g.map(x => `<div class="dayg"><h3 class="dayh">${esc(dayHead(x.d))}</h3><div class="rows">${x.h}</div></div>`).join(''); };
+  const days = (runs, past) => dayGroups(runs.map(r => ({ date: r.date, h: (S.tkH = S.tkH || {})[r.id] = ticket(r, past) })));
   // page 1's list: today's trips that aren't hidden (tripFade) and every later day; the rest sit in the fold under it (earlier())
-  const isPast = r => r.date < ymd(S.now) || (r.date === ymd(S.now) && tripFade(r) === 'hidden');
-  const p1Runs = () => { const today = ymd(S.now), key = r => r.date + ' ' + r.depart.padStart(5, '0');
+  const isPast = r => r.date < chiYmd(S.now) || (r.date === chiYmd(S.now) && tripFade(r) === 'hidden');
+  const p1Runs = () => { const today = chiYmd(S.now), key = r => r.date + ' ' + r.depart.padStart(5, '0');
     return S.runs.filter(r => r.date >= today && !isPast(r)).sort((a, b) => key(a) < key(b) ? -1 : 1); };
   // "Earlier trips (N)": earlier days' trips and today's completed ones (tripFade 'hidden'), newest first, in a fold closed by default (out with Phase 1.4, back Dec 13, Z).
   // When each one left (CTA's log) is asked only once the fold is opened. Redrawn when a trip moves in or out, or the day changes; an open fold stays open.
@@ -257,7 +270,7 @@
   // Back to normal with no sign from CTA = the rule that dimmed it no longer holds: that rule is the reason.
   function fadeSeen() {
     const F = S.fadeP = S.fadeP || {};
-    for (const r of S.runs) { if (r.date !== ymd(S.now)) continue; const [now, why] = fadeOf(r), o = F[r.id]; F[r.id] = [now, why || (o && o[1]) || 'clock'];
+    for (const r of S.runs) { if (r.date !== chiYmd(S.now)) continue; const [now, why] = fadeOf(r), o = F[r.id]; F[r.id] = [now, why || (o && o[1]) || 'clock'];
       if (!o || o[0] === now) continue;
       const to = now === 'hidden' ? 'hide' : o[0] === 'hidden' ? 'unhide' : now === 'dim' ? 'dim' : 'undim';
       Track.one('fade_change', { e: 'fade_change', to, why: F[r.id][1] }, r.id + to); }
@@ -266,7 +279,7 @@
   function p1Fade() {
     if (S.page !== 1) return; const box = $('section.list'); if (!box) return; fadeSeen(); const up = p1Runs(), k = up.map(r => r.id).join(',');
     if (k !== S.p1Key) { S.p1Key = k; box.innerHTML = days(up, false) || `<p class="note">${esc(S.str.empty)}</p>`; }
-    else up.filter(r => r.date === ymd(S.now)).forEach(redraw);
+    else up.filter(r => r.date === chiYmd(S.now)).forEach(redraw);
     earlier(); bandSync();
   }
 
@@ -278,7 +291,8 @@
   }
   function page1() {
     S.page = 1; Live.stop(); document.title = S.str.pageTitle || S.str.appName; document.documentElement.dataset.page = '1'; S.navigated = true;
-    const today = ymd(S.now), up = p1Runs(); S.p1Key = up.map(r => r.id).join(',');
+    document.documentElement.classList.add('calm');   // string lights hold still on the lists too (Dec 13 handoff), so a glowing ticket is the only thing that moves
+    const today = chiYmd(S.now), up = p1Runs(); S.p1Key = up.map(r => r.id).join(',');
     const nDim = up.filter(r => r.date === today && tripFade(r) === 'dim').length; S.fadeP = {}; fadeSeen();
     Track.view('list', { pin: S.pin ? 'y' : 'n', dim: nDim > 1 ? '2+' : String(nDim) });
     $('#app').innerHTML = `<div class="wrap p1">
@@ -288,7 +302,7 @@
       <section class="list" aria-label="Trips">${days(up, false) || `<p class="note">${esc(S.str.empty)}</p>`}</section>
       <div id="past"></div>
       <footer class="foot">${footLinks()}${credits(S.str.credits)}<p>${esc(S.str.footer)}</p></footer></div>${band()}`;
-    bindShare('list'); earlier(); calm1(); bandSync();
+    bindShare('list'); earlier(); bandSync();
     clearInterval(S.p1poll); clearInterval(S.pinT); if (S.pin) S.pinT = setInterval(pinRefresh, 60000 / (S.speed > 1 ? Math.min(S.speed, 10) : 1)); S.lv = S.lv || {};
     const ended = S.runs.filter(r => r.date === today && Live.ended(r)); ended.forEach(r => { (S.p1End = S.p1End || {})[r.id] = 1; }); p1Ran(ended);   // logged arrivals: hide what's done
     S.p1busy = 0; p1Tick(); S.p1poll = setInterval(p1Tick, 60000 / (S.speed > 1 ? Math.min(S.speed, 10) : 1));   // every visit, relay or not (p1Tick)
@@ -304,9 +318,9 @@
     if (S.page !== 1) return clearInterval(S.p1poll);
     if (document.hidden || (S.p1busy && Date.now() - S.p1busy < 30000)) return;   // one refresh at a time (a stuck request frees it after 30 s)
     const d = new Date(S.n0 + (Date.now() - S.t0) * S.speed);
-    if (ymd(d) !== ymd(S.now)) { S.now = d; S.p1Key = null; }   // a new day: rebuild the list (today's trips, TODAY / TOMORROW labels)
-    const live = S.runs.some(r => r.date === ymd(S.now) && canLive(r)), b = S.p1busy = Date.now();
-    return Promise.resolve().then(() => live ? p1Live() : (p1Fade(), calm1(), pinRefresh()))
+    if (chiYmd(d) !== chiYmd(S.now)) { S.now = d; S.p1Key = null; }   // a new day: rebuild the list (today's trips, TODAY / TOMORROW labels)
+    const live = S.runs.some(r => r.date === chiYmd(S.now) && canLive(r)), b = S.p1busy = Date.now();
+    return Promise.resolve().then(() => live ? p1Live() : (p1Fade(), pinRefresh()))
       .catch(e => console.error(e)).finally(() => { if (S.p1busy === b) S.p1busy = 0; });
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.page === 1) p1Tick(); });
@@ -315,7 +329,7 @@
   async function p1Live() {
     if (S.page !== 1) return;
     if (document.hidden) return;
-    const today = ymd(S.now);
+    const today = chiYmd(S.now);
     for (const r of S.runs.filter(r => r.date === today && canLive(r))) {
       let v = await Live.peek(r); if (S.page !== 1) return;
       const nl0 = !!(v && v.wait && !v.on);   // CTA answered: not running yet / still elsewhere, past its departure (2.3: not left yet)
@@ -352,10 +366,8 @@
     // ...and keeps looking for its logged arrival (CTA's passing comes in later than the timetable end: Dec 5 4:21 Orange got there 5:07, 19 min late)
     const noEnd = S.runs.filter(r => r.date === today && S.p1End && S.p1End[r.id] && !fresh.includes(r) && !(S.endLog && S.endLog[r.id] != null) && !lvFresh(r) && endWait(r));   // a kept "last seen" still looks for its logged arrival
     if (fresh.length || noEnd.length) await p1Ran(fresh.concat(noEnd));
-    p1Fade(); calm1(); pinRefresh();
+    p1Fade(); pinRefresh();
   }
-  // one moving thing per screen: the edge lights hold still while a ticket glows
-  const calm1 = () => document.documentElement.classList.toggle('calm', !!$('.list .ticket.go'));
 
   // ---------- pick your stop (docs/research/2026-12-09-pick-your-stop.md) ----------
   // One pinned station (name + line) for this visit only: sessionStorage, never localStorage; the station is never sent anywhere (usage counts get its line only).
@@ -367,7 +379,7 @@
   const lineNm = l => { const L = S.lines[l]; return L ? L.label.charAt(0) + L.label.slice(1).toLowerCase() : l; };
   // every stop of every trip from today on: "line|name" -> [{run, k, j, t}] in date + time order (skipped stops are not passes)
   function passIdx() {
-    const today = ymd(S.now); if (S.pidx && S.pidx.d === today) return S.pidx.m;
+    const today = chiYmd(S.now); if (S.pidx && S.pidx.d === today) return S.pidx.m;
     const m = {}, key = (d, t) => d + String(Math.round(t)).padStart(5, '0');
     for (const run of S.runs.filter(r => r.date >= today)) {
       let P; try { P = plan(run); } catch (e) { continue; } if (!P) continue; const C = P.CT;
@@ -379,7 +391,7 @@
   const passesAt = p => (p && passIdx()[p.line + '|' + p.name]) || [];
   // one pass now: k = day (not today) | sched | live | here | passed; t = minutes (timetable, or + the live delay)
   function passNow(p) {
-    const run = p.run; if (run.date !== ymd(S.now)) return { k: 'day', t: p.t };
+    const run = p.run; if (run.date !== chiYmd(S.now)) return { k: 'day', t: p.t };
     const lv = S.lv && S.lv[run.id], m = pageMin();
     const rec = S.ranAt && S.ranAt[run.id] && S.ranAt[run.id][p.j];   // CTA's recorded passing there (Dec 9: Clark/Lake 3:40, not the timetable 3:33)
     if (rec != null) return { k: 'passed', t: rec };
@@ -407,7 +419,7 @@
   function pinPanel() {
     const s = S.str, p = S.pin;
     if (!p) return `<a class="pickp" href="#pick"><span>${s.pickWait ? `<small>${esc(s.pickWait)}</small>` : ''}<b>${esc(s.pickStop)}</b></span><i aria-hidden="true">›</i></a>`;
-    const L = S.lines[p.line] || { color: '#565A5C', text: '#fff' }, all = passesAt(p), today = ymd(S.now);
+    const L = S.lines[p.line] || { color: '#565A5C', text: '#fff' }, all = passesAt(p), today = chiYmd(S.now);
     const ps = all.filter(x => x.run.date === today).concat(all.filter(x => x.run.date > today));   // every upcoming pass, none collapsed (day label handoff)
     // today's passes in the order the train gets there (Dec 9: the 5:15 waits for the late 4:53 to reach Clark/Lake at 5:25 first)
     const st0 = ps.map(x => passNow(x)), ord = ps.map((x, i) => i).sort((a, b) => ps[a].run.date !== ps[b].run.date ? (ps[a].run.date < ps[b].run.date ? -1 : 1) : ps[a].run.date !== today ? a - b : Math.round(st0[a].t) - Math.round(st0[b].t) || hm(ps[a].run.depart) - hm(ps[b].run.depart) || a - b);   // same minute: the train comes in on its earlier trip first
@@ -415,16 +427,17 @@
     // Phase 1.8 (abnormal fix 6): passed passes leave the card (an earlier trip's passed time read as the next train)
     for (let i = st.length - 1; i >= 0; i--) if (st[i].k === 'passed') { st.splice(i, 1); ps.splice(i, 1); }
     const lastToday = ps.reduce((a, x, i) => x.run.date === today ? i : a, -1);   // "No more today" on today's last pass
-    const blocks = ps.map((x, i) => { const n = st[i], f = fmt(Math.round(n.t)), to = x.run.parked ? s.pinParked : s.pinTo.replace('{to}', destOf(x.run));
-      const line = n.nl ? (n.later ? s.orLater + ' · ' : '') + s.notLeft : n.k === 'day' || n.k === 'sched' ? s.scheduledAt : n.k === 'here' ? s.pinHere.replace('{stop}', p.name)
+    const blocks = ps.map((x, i) => { const n = st[i], f = fmt(Math.round(n.t)), d = x.run.date, to = x.run.parked ? s.pinParked : s.pinTo.replace('{to}', destOf(x.run));
+      // the status only when it is news: a plain timetable time says nothing more
+      const line = n.nl ? (n.later ? s.orLater + ' · ' : '') + s.notLeft : n.k === 'day' || n.k === 'sched' ? '' : n.k === 'here' ? s.pinHere.replace('{stop}', p.name)
         : n.k === 'passed' ? (i === lastToday ? s.pinPassedLast : s.pinPassed)
         : (n.n === 1 ? s.pinLive1 : s.pinLiveN.replace('{n}', n.n)) + (n.late ? ', ' + s.pinLate : '');   // plain "running late" (1.2)
-      const sch = n.k === 'day' || n.k === 'sched', g = sch ? dayTag(x.run.date) : null;   // scheduled: day label after the time; live / passed cards unchanged
-      const tm = n.k === 'here' ? `<span class="tm"><b>${esc(s.pinNow)}</b></span>` : sch ? timeLine({ t: f.t, ap: f.ap }, x.run.date, 'tm') : `<span class="tm"><b>${f.t}</b><small>${f.ap}</small></span>`;
-      return `<a class="pass k-${n.k}" href="#run-${encodeURIComponent(x.run.id)}" aria-label="${esc((n.k === 'here' ? s.pinNow : n.k === 'passed' ? '' : f.t + ' ' + f.ap + ', ') + (g ? g.a + ', ' : '') + to + ', ' + line + '. ' + s.allStopsSr)}">
-        <span class="pt">${tm}<span class="pl">${esc(to)} · ${esc(line)}</span></span><span class="pa" aria-hidden="true"><span>${esc(s.allStops)}</span>${ARW}</span></a>`; }).join('');
+      const tm = n.k === 'here' ? `<span class="tm"><b>${esc(s.pinNow)}</b></span>` : timeLine(f, d, 'tm', `<small class="wd" aria-hidden="true">${esc(wkday(d))}</small>`);
+      const aria = (x.run.parked ? s.allStopsParked : s.allStopsFor).replace('{t}', f.t + ' ' + f.ap).replace('{to}', destOf(x.run)).replace('{d}', spokenDay(d)) + (line ? '. ' + line : '');
+      return `<a class="pass k-${n.k}" href="#run-${encodeURIComponent(x.run.id)}" aria-label="${esc(aria)}">
+        <span class="pt">${tm}<span class="pl">${esc(to)}${line ? ' · ' + esc(line) : ''}</span></span><span class="pa" aria-hidden="true">${ARW}</span></a>`; });
     return `<section class="pin" aria-label="${esc(s.yourStop)}" style="--lc:${L.color};--lt:${L.text}"><div class="ph"><h2>${esc(p.name)}<span class="sr"> (${esc(lineNm(p.line))} ${esc(s.lineWord.toLowerCase())})</span></h2><a class="chg" href="#pick">${esc(s.changeStop)}</a></div>
-      ${blocks || `<p class="none">${esc(all.length ? s.pinNoMore : s.pinNone)}</p>`}</section>`;   // every pass gone by: none left this season
+      ${dayGroups(ps.map((x, i) => ({ date: x.run.date, h: blocks[i] }))) || `<p class="none">${esc(all.length ? s.pinNoMore : s.pinNone)}</p>`}</section>`;   // every pass gone by: none left this season
   }
   // the ticket's pin line: "Wilson · 7:07 pm", or null when the trip doesn't stop there (the ticket dims)
   function pinLine(run) {
@@ -451,7 +464,7 @@
       <div class="pk-res" id="pres" aria-live="polite"></div>`;
     const q = $('#pq'), res = $('#pres'); let line = null;
     const nextOf = (l, n) => { const x = passesAt({ line: l, name: n }).find(p => passNow(p).k !== 'passed'); if (!x) return s.noTrainHere;
-      return (x.run.date === ymd(S.now) ? s.pickToday : dayLabel(x.run.date)) + ' · ' + tmLow(x.t); };
+      return (x.run.date === chiYmd(S.now) ? s.pickToday : dayLabel(x.run.date)) + ' · ' + tmLow(x.t); };
     const row = (l, n) => { const L = S.lines[l]; return `<button class="prow" data-l="${esc(l)}" data-n="${esc(n)}" style="--lc:${L.color}"><span class="nm">${esc(n)}</span><span class="ln">${esc(lineNm(l))}</span><span class="nx">${esc(nextOf(l, n))}</span></button>`; };
     const names = l => [...new Set(((S.stations[l] || {}).stations || []).map(x => x.name))];
     const draw = () => { const t = q.value.trim().toLowerCase();
@@ -482,9 +495,9 @@
   const ranUrl = run => params.get('ran') || (S.cfg.liveEndpoint && liveOf(run) ? S.cfg.liveEndpoint.replace(/live$/, 'ran') + '?trip=' + encodeURIComponent(run.id) : '');
   // station passings for the trip's run that day, fetched once (today: again after 2 min)
   async function ranGet(run) {
-    const u = ranUrl(run), lv = liveOf(run); if (!u || !lv || run.date < ymd(new Date(S.now - 14 * 864e5))) return null;
+    const u = ranUrl(run), lv = liveOf(run); if (!u || !lv || run.date < chiYmd(new Date(S.now - 14 * 864e5))) return null;
     const key = lv.run + '|' + run.date, q = (S.ranQ = S.ranQ || {})[key];
-    if (!q || (run.date === ymd(S.now) && Date.now() - q.t > 120000)) S.ranQ[key] = { t: Date.now(), p: getJSON(u).catch(() => null) };
+    if (!q || (run.date === chiYmd(S.now) && Date.now() - q.t > 120000)) S.ranQ[key] = { t: Date.now(), p: getJSON(u).catch(() => null) };
     const a = await S.ranQ[key].p; return a && a.ok && Array.isArray(a.passed) ? a : null;
   }
   // the trip's stops the train passed, in route order: [[stop index, min late]...] (longest in-order run, -5 … +180 min of the timetable)
@@ -492,7 +505,7 @@
     const a = await ranGet(run); if (!a) return null;
     let P; try { P = plan(run); } catch (e) { return null; } if (!P) return null;
     const T = P.CT, O = T.order, toM = t => +t.slice(0, 2) * 60 + +t.slice(3, 5) + (+t.slice(6, 8) || 0) / 60, it = [];
-    const nw = new Date(S.n0 + (Date.now() - S.t0) * S.speed), cap = run.date === ymd(nw) ? nw.getHours() * 60 + nw.getMinutes() + nw.getSeconds() / 60 : 1e9;   // nothing from the future (test clocks)
+    const nw = new Date(S.n0 + (Date.now() - S.t0) * S.speed), cap = run.date === chiYmd(nw) ? chiMin(nw) : 1e9;   // nothing from the future (test clocks)
     a.passed.map(([n, at]) => [n, toM(at)]).filter(x => x[1] <= cap).sort((x, y) => x[1] - y[1]).forEach(([n, m]) => O.forEach((i, j) => {
       const d = m - T.times[i]; if (!T.info[i].sk && T.info[i].cta === n && d >= -5 && d <= 180) it.push([j, d]); }));
     const L = it.map(() => 1), pv = it.map(() => -1);
@@ -511,7 +524,7 @@
     if (S.endLog && S.endLog[run.id] != null) return S.endLog[run.id];
     const q = await ranSeq(run), fe = q && q.toEnd.length >= 2 && q.toEnd[q.toEnd.length - 1][1] <= 60 && q.toEnd[q.toEnd.length - 1]; if (!fe) return null;
     let te; try { const c = plan(run).CT; te = c.times[c.dest] + fe[1]; } catch (e) { return null; }
-    (S.endLog = S.endLog || {})[run.id] = te; if (run.date === ymd(S.now)) (S.endAt = S.endAt || {})[run.id] = te; return te;
+    (S.endLog = S.endLog || {})[run.id] = te; if (run.date === chiYmd(S.now)) (S.endAt = S.endAt || {})[run.id] = te; return te;
   }
   // the one Completed time for a trip, the same on its ticket and its trip page (time audit H1/H2): CTA's logged passing at our last stop
   // (S.endLog: recorded, the same for everyone), else until it is logged the train seen standing there (S.arr), else CTA's last time for it
@@ -547,8 +560,7 @@
   // Chicago date and minutes after midnight now (the page clock, ?now= / speed included): dim and hide use Chicago time, not the phone's zone
   function chiNow() {
     const d = new Date(S.n0 + (Date.now() - S.t0) * S.speed);
-    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(d).map(x => [x.type, x.value]));
-    return { day: chiYmd(d), min: (+p.hour % 24) * 60 + +p.minute + (+p.second || 0) / 60 };
+    return { day: chiYmd(d), min: chiMin(d) };
   }
   // Page 1, today's trips (Phase 1.4 dim, then hide; docs/research/2026-12-11-dim-then-hide-handoff.md + plan amendments):
   // 'normal' | 'dim' | 'hidden'. One place decides, from the existing checks only. Any missing time, bad date or error = 'normal'.
@@ -597,11 +609,11 @@
     const ds = q.all.map(x => x[1]).sort((x, y) => x - y); return Math.round(ds[ds.length >> 1]);
   }
   async function ranDone(run) { const q = await ranSeq(run); return !!q && q.toEnd.length >= 3; }
-  const pageMin = () => { const nw = new Date(S.n0 + (Date.now() - S.t0) * S.speed); return nw.getHours() * 60 + nw.getMinutes() + nw.getSeconds() / 60; };
+  const pageMin = () => chiMin(new Date(S.n0 + (Date.now() - S.t0) * S.speed));
   // no usable answer, but CTA recorded the train passing 2+ of the trip's stops in order, the last one in the past 90 min:
   // {j: stop index, t: when, delay} (where to put the hollow icon and how late it is), else null
   async function ranRecent(run) {
-    if (run.date !== ymd(new Date(S.n0 + (Date.now() - S.t0) * S.speed))) return null;
+    if (run.date !== chiYmd(new Date(S.n0 + (Date.now() - S.t0) * S.speed))) return null;
     const q = await ranSeq(run); if (!q || q.all.length < 2) return null;
     let P; try { P = plan(run); } catch (e) { return null; } const T = P.CT, [j, d] = q.all[q.all.length - 1], t = T.times[T.order[j]] + d, m = pageMin();
     return j < T.order.length - 1 && m - t <= 90 ? { j, t, delay: Math.round(d) } : null;
@@ -903,7 +915,7 @@
     const L = S.lines[run.line];
     try { await loadLines(run); } catch (e) { $('#app').innerHTML = `<div class="wrap">${backBtn}<p class="note">No map data for this line yet.</p></div>`; bind(); return; }
     let P; try { P = plan(run); } catch (e) { $('#app').innerHTML = `<div class="wrap">${backBtn}<p class="note">${esc(e.message)}</p></div>`; bind(); return; }
-    const { legs, CT } = P, past = run.date < ymd(S.now); run._ct = CT;
+    const { legs, CT } = P, past = run.date < chiYmd(S.now); run._ct = CT;
     document.documentElement.dataset.page = '2';
     const gut = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gutter')) || 20;
     const nParts = Math.max(...legs.map(g => (g.st.stretches || [1]).length));
@@ -931,7 +943,7 @@
     const tf = fmt(hm(run.depart)), tdest = run.toLabel || legsOf(run).slice(-1)[0].to, lg = legsOf(run), L2 = lg.length > 1 ? S.lines[lg[lg.length - 1].line] : null;
     // head (Dec 9 feedback, 2nd round): one sticky bar at the top in the line colour (#dock): Back + "?", then "From Kimball to Clark/Lake" (quiet,
     // riders read a trip from its start; the line name only for screen readers), then the loud line: "Next stop Kimball 1:13 pm" + any problem after it.
-    const nm = x => x.label.charAt(0) + x.label.slice(1).toLowerCase(), today = run.date === ymd(S.now), cap = x => x.charAt(0).toUpperCase() + x.slice(1).toLowerCase();
+    const nm = x => x.label.charAt(0) + x.label.slice(1).toLowerCase(), today = run.date === chiYmd(S.now), cap = x => x.charAt(0).toUpperCase() + x.slice(1).toLowerCase();
     const from0 = run.from || CT.info[CT.origin].name;
     const tripHead = `<h1 class="t0" tabindex="-1"><span class="ln sr">${esc(nm(L))}${L2 ? ` + ${esc(nm(L2))}` : ''} ${esc(cap(s.lineWord))}, </span><span class="ft">${run.parked ? `${esc(cap(s.parkedAt))} ${esc(tdest)}` : `${esc(cap(s.from))} ${esc(from0)} ${esc(s.to.toLowerCase())} ${esc(tdest)}`}</span></h1>`;
     // the bottom bar on days without live tracking (other days, parked trains): same shape as the live one, label · first stop · time, then one small line
@@ -975,19 +987,18 @@
   // trip runs: never on a past day, parked, or once Completed.
   function holNote(run, past) {
     if (past || run.parked || !S.str.holBehind) return ''; const n = Math.round(extraEnd(run)); if (!(n >= 3)) return '';
-    const over = run.date === ymd(S.now) && ((S.done && S.done[run.id]) || doneAt(run) != null);
+    const over = run.date === chiYmd(S.now) && ((S.done && S.done[run.id]) || doneAt(run) != null);
     return `<span class="hol"${over ? ' hidden' : ''}>${esc(S.str.holBehind)}</span>`;
   }
   // trip header (Dec 8 feedback): the big time is when the train really left / leaves (CTA's, or our estimate hatched "~");
   // the timetable time small, faint and struck beside it; on time (late 2 min or less) = the timetable time alone
   // left: dep is when it really left (CTA's passing or times): "Left 3:26 pm" alone, the scheduled time no longer matters (Dec 9 feedback)
-  // the loud line of the static bar (other days, parked): "Next stop Kimball 1:13 pm"; past: "Left Kimball 1:26 pm · ran 13 min late". No date (Dec 9 feedback).
+  // the loud line of the static bar (other days, parked): "Next stop Kimball 1:13 pm"; past: "Left Kimball 1:26 pm · ran 13 min late". The day sits in the small line on top (Dec 13 handoff), never in the loud line.
   function syncL2() {
     const b = $('#tbar[data-static]'); if (!b) return; const h = b.querySelector('.t2'), s = S.str, lb = h.querySelector('.lb').textContent, ran = b.querySelector('.sub').dataset.ran;
     const tt = h.querySelector('.tm').textContent + ' ' + h.querySelector('.ap').textContent, est = h.querySelector('.flap').classList.contains('est');
-    b.querySelector('.l2').innerHTML = lb === s.parkedAt ? l2(s.parkedAt.charAt(0) + s.parkedAt.slice(1).toLowerCase(), h.querySelector('b').textContent, tt)
-      : b.dataset.static === 'past' ? l2(s.completed, '', s.leftLower + ' ' + tt, [ran ? s.xRan.replace('{n}', ran) : ''], est)   // past: "Completed · left 1:26 pm · ran 13 min late"
-      : l2(s.departs, h.querySelector('b').textContent, tt, [], est);   // future: "Departs Kimball 1:13 pm"
+    b.querySelector('.l2').innerHTML = b.dataset.static === 'past' && lb !== s.parkedAt ? l2(s.completed, '', s.leftLower + ' ' + tt, [ran ? s.xRan.replace('{n}', ran) : ''], est)   // past: "Completed · left 1:26 pm · ran 13 min late"
+      : l2(s.departs, h.querySelector('b').textContent, tt, [], est);   // future, parked: "DEPARTS · TUE 15" (or PARKED), then "Kimball 1:13 pm"
     rodeIt(b.dataset.static === 'past');
   }
   // desktop: stop list and map stay in step. Hover or click a row = ring that stop's dot (a click also scrolls the map to it);
@@ -1006,9 +1017,11 @@
       const li = row(pin); if (li) box.scrollTo({ top: li.offsetTop - box.clientHeight / 2, behavior: 'smooth' }); };
   }
   // one loud line: label, stop, time, then any problem after it ("Next stop Damen 1:20 pm · no signal")
-  function l2(lb, stop, t, xs, est) { const x = (xs || []).filter(Boolean);
+  // not left yet (lb = departs): the ticket's own "DEPARTS · TUE 15" line on top (departLine), then "Howard 2:43 pm" without repeating the word
+  function l2(lb, stop, t, xs, est) { const x = (xs || []).filter(Boolean), dep = lb === S.str.departs && S.cur;
     const b = `${t ? `<span class="t${est ? ' est' : ''}">${esc(t)}</span>` : ''}${x.length ? `<span class="x">${t ? ' · ' : ''}${x.map(esc).join(', ')}</span>` : ''}`;
-    return `<span class="a"><span class="lb">${esc(lb)}${!stop && b && (lb === S.str.completed || !t) ? ' ·' : ''}</span>${stop ? ` <b>${esc(stop)}</b>` : ''}</span>${b ? ` <span class="b">${b}</span>` : ''}`; }   // too long for one line: the time + status go to a 2nd line together
+    const lbl = dep ? '' : `<span class="lb">${esc(lb)}${!stop && b && (lb === S.str.completed || !t) ? ' ·' : ''}</span>`;
+    return `${dep ? `<span class="dep">${departLine(S.cur.run)}</span> ` : ''}<span class="a">${lbl}${stop ? `${lbl ? ' ' : ''}<b>${esc(stop)}</b>` : ''}</span>${b ? ` <span class="b">${b}</span>` : ''}`; }   // too long for one line: the time + status go to a 2nd line together
   function hdrDep(t0, dep, isEst, left) {
     const h = $('#tbar[data-static] .t2'); if (!h) return;   // the bottom bar (other days); trip day's live bar says it itself
     left = !!left && dep != null && !isEst;
@@ -1068,7 +1081,7 @@
       if (g.mode === 'numbered') idx.sort((x, y) => ok(x) - ok(y));
       return idx.map(i => { const p = st.stations[i]; const sw = sa.find(x => x.at === p.name && x.range); const f = fmt(T.times[i]);
         return { i, sk: !!skipRule(run, p.name) || (T.skip || []).includes(i), name: p.shortName || p.name, sw: sw ? sw.range : '', xl: sw ? (sw.range.length + 7) * 7.5 + 10 : 0, x: p.x, y: p.y, mx: p.mx ?? p.x, my: p.my ?? p.y,
-          tw: Math.max(run.date === ymd(S.now) ? 64 : 0, 16 + 8.4 * f.t.length + (f.ap !== a0 ? 18 : 0)) }; });   // tw: time width (trip day: room for live "12 min")
+          tw: Math.max(run.date === chiYmd(S.now) ? 64 : 0, 16 + 8.4 * f.t.length + (f.ap !== a0 ? 18 : 0)) }; });   // tw: time width (trip day: room for live "12 min")
     });
     const upZ = D * (T.reversed ? -1 : 1) < 0, isZ = g => g.mode === 'inset' || g.mode === 'numbered';
     let parts, C = null, boxH = 0;
@@ -1260,20 +1273,20 @@
     const overJ = () => { if (S.endLog && S.endLog[R.id] != null) return null;   // CTA logged it at our last stop: not "last seen at"
       const L = T.order.length - 1, j = endJ != null ? endJ : fix && fix.skip && !fix.sch ? fix.eta[fix.eta.length - 1].j : null; return j != null && j < L ? j : null; };
     const now = () => new Date(S.n0 + (Date.now() - S.t0) * S.speed);
-    const minOf = d => d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+    const minOf = chiMin;
     const nameOf = i => T.info[i].cta;
     const clk = t => +t.slice(11, 13) * 60 + +t.slice(14, 16) + (+t.slice(17, 19) || 0) / 60;   // CTA local time -> minutes after midnight
     const iso = (date, min) => { const h = Math.floor(min / 60), m = Math.floor(min % 60), sec = Math.round((min % 1) * 60) % 60;
       return `${date}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`; };
-    const hasLive = () => ['mock', 'replay'].includes(params.get('live')) || (!!S.cfg.liveEndpoint && !!liveOf(R) && liveOf(R).date === ymd(now()));
+    const hasLive = () => ['mock', 'replay'].includes(params.get('live')) || (!!S.cfg.liveEndpoint && !!liveOf(R) && liveOf(R).date === chiYmd(now()));
 
     function running(run) {
-      if (run.date !== ymd(now())) return false;
+      if (run.date !== chiYmd(now())) return false;
       try { const P = plan(run); if (!P) return false; const t = P.CT, m = minOf(now()); return m >= t.times[t.origin] - 15 && m <= expEnd(run) + 5; } catch (e) { return false; }
     }
 
     function ended(run) {   // today's trip past its expected end (+5 min): timetable + the holiday train's usual delay (expectedAt)
-      if (run.date !== ymd(now())) return false;
+      if (run.date !== chiYmd(now())) return false;
       const e = expEnd(run); return e != null && minOf(now()) > e + 5;
     }
 
@@ -1281,7 +1294,7 @@
     // Asked from 15 min before departure until 3 h after the timetable end.
     async function peek(run) {
       let P; try { P = plan(run); } catch (e) { return null; }
-      if (!P || run.date !== ymd(now())) return null;
+      if (!P || run.date !== chiYmd(now())) return null;
       const t = P.CT, m = minOf(now()); if (m < t.times[t.origin] - 15 || m > expEnd(run) + WAITLONG) return null;
       R = run; T = t; fix = null; est = null; if (!hasLive()) return null;
       // over is over: a trip page 1 (or its trip page) already found finished, or CTA logged at its last stop, never glows again, whatever a
@@ -1573,7 +1586,7 @@
     // minimum); without one, 25 min, or 3 h while CTA says it's not in service / still elsewhere
     const waitFor = () => prevOf(R) ? WAITPREV + Math.max(prev ? prev.exp : 0, carryExp(R)) : ['notrun', 'early', 'line'].includes(lastWhy) ? WAITLONG : WAITMAX;
     function view() {
-      const m = minOf(now()), today = R.date === ymd(now()), O = T.order, L = O.length - 1, P0 = T.times[O[0]];
+      const m = minOf(now()), today = R.date === chiYmd(now()), O = T.order, L = O.length - 1, P0 = T.times[O[0]];
       if (!today) return { seg: null, today };
       const age = fix ? fix.ageSec + (now().getTime() - fix.recv) / 1000 : 1e9;
       let seg, prog, kind;
@@ -1834,8 +1847,8 @@
       if (pass) est = pass.delay; else if (wasPass && d.why !== 'est') est = null;
       paint(); }
     function every() {   // ms until the next ask, 0 = stop
-      if (arrived || (S.done && S.done[R.id])) return R.date === ymd(now()) && !(S.endLog && S.endLog[R.id] != null) && endWait(R) ? 120000 : 0;   // over: look for its logged arrival a while
-      if (R.date !== ymd(now())) return 300000;
+      if (arrived || (S.done && S.done[R.id])) return R.date === chiYmd(now()) && !(S.endLog && S.endLog[R.id] != null) && endWait(R) ? 120000 : 0;   // over: look for its logged arrival a while
+      if (R.date !== chiYmd(now())) return 300000;
       if (kindWas === 'arrived') return 120000;
       if (kindWas === 'stale') return 60000;                            // CTA has gone quiet: ask less often
       return minOf(now()) < T.times[T.order[0]] - 15 ? 120000 : POLL;   // well before leaving nothing changes yet
@@ -1843,7 +1856,7 @@
     function schedule(g) { clearTimeout(poll); const ms = g === gen && every(); if (ms) poll = setTimeout(() => tick(g), ms / (S.speed > 1 ? Math.min(S.speed, 10) : 1)); }
     async function tick(g) {
       if (g !== gen || S.page !== 2) return;
-      if (Date.now() - lastAct > IDLE() && R.date === ymd(now()) && !document.hidden) { paused = true; paint(); return; }   // wait for a tap
+      if (Date.now() - lastAct > IDLE() && R.date === chiYmd(now()) && !document.hidden) { paused = true; paint(); return; }   // wait for a tap
       try { await refresh(); } finally { schedule(g); }
     }
     // Dec 11: a scroll counts only within 1 s of real input (touch, wheel, key, pointer). The paused bar's text can wrap, the bar grows and
@@ -1858,7 +1871,7 @@
     const TRAIN = BULB;
     function start(run, t) { stop(); R = run; T = t; fix = null; lastDelay = 0; est = null; lastWhy = null; arrived = false; everLive = false; lastSeg = -1; lastProg = 0; kindWas = null; modeWas = 'timetable'; rej = 'none';
       pass = null; net = false; layover = false; prev = null; pe = null; spk = {}; held = {}; pastT = {}; still = null; mt = null; prevLv = null; seen = {}; stand = null; arrAt = S.arr && S.arr[run.id] != null ? S.arr[run.id] : null; const dn = S.done && S.done[run.id]; endJ = dn && dn.e != null ? dn.e : null;
-      clearTimeout(seenT); if (run.date === ymd(now())) seenT = setTimeout(() => { if (S.page === 2 && R === run) seenAs(modeWas); }, 30000);
+      clearTimeout(seenT); if (run.date === chiYmd(now())) seenT = setTimeout(() => { if (S.page === 2 && R === run) seenAs(modeWas); }, 30000);
       lastAct = Date.now(); paused = false; const g = ++gen;
       S.tr = null; paint(); refresh().then(() => toTrain()).finally(() => schedule(g)); timer = setInterval(paint, 2000);
       ACTS.forEach(e => addEventListener(e, wake, { passive: true }));
