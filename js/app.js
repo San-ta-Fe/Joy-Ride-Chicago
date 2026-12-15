@@ -135,10 +135,8 @@
       document.documentElement.dataset.theme = theme;
       S.now = params.get('now') ? chiDate(params.get('now')) : new Date();
       S.t0 = Date.now(); S.n0 = S.now.getTime(); S.speed = +params.get('speed') || 1;
-      const m = params.get('mode') || S.cfg.mode || 'auto';
-      const h = Math.floor(chiMin(S.now) / 60);
-      S.mode = m === 'auto' ? ((matchMedia('(prefers-color-scheme: dark)').matches || h >= 17 || h < 7) ? 'night' : 'day') : m;
-      document.documentElement.classList.toggle('night', S.mode === 'night');
+      dayNight(); setInterval(dayNight, 60000 / (S.speed > 1 ? Math.min(S.speed, 10) : 1));
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) dayNight(); });
       S.stations = {}; S.pin = pinGet();
       document.title = S.str.pageTitle || S.str.appName;
       addEventListener('hashchange', route);
@@ -154,6 +152,18 @@
         '<br>Tip: open this site through a web server (for example GitHub Pages or "python -m http.server"), not as a file.</p></div>';
       console.error(e);
     }
+  }
+
+  // day / night. mode auto = the Chicago clock alone: night from 5 PM to 7 AM, on any phone. Re-checked every minute and when the phone shows
+  // the page again; a switch swaps the trip map's picture in place (no redraw). Dec 15, Z: "dark mode is on at this time of the day": a phone
+  // set to dark forced night at midday (prefers-color-scheme won over the clock), and a page opened in the evening stayed dark the next day.
+  function dayNight() {
+    const m = params.get('mode') || S.cfg.mode || 'auto', h = Math.floor(chiMin(new Date(S.n0 + (Date.now() - S.t0) * S.speed)) / 60);
+    const md = m === 'auto' ? (h >= 17 || h < 7 ? 'night' : 'day') : m;
+    if (md === S.mode) return;
+    S.mode = md; document.documentElement.classList.toggle('night', md === 'night');
+    document.querySelectorAll('meta[name="theme-color"]').forEach(x => { x.content = md === 'night' ? '#1B1712' : '#F1EBDD'; });   // phone's top bar
+    document.querySelectorAll('.tile > img[src^="maps/map_"]').forEach(i => { i.src = i.getAttribute('src').replace(/_(day|night)\.svg$/, '_' + md + '.svg'); });
   }
 
   // how a trip page was reached (for trip_open "via")
