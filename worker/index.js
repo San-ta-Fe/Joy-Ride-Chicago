@@ -8,6 +8,7 @@
 //   GET  /admin/export      everything, all days, as one JSON download (needs ?key=); &tables=counts,passed,cta_log; &format=csv = counts only
 //   GET  / and /og/*        the site, with share_preview counted when a chat app's link-preview fetcher asks (wrangler.toml run_worker_first);
 //                           / also gets full canonical/og/JSON-LD addresses and a plain-text block (trips, stations) inside #app for search
+//                           /?stop=<line>:<slug> and /?run=<id> get their own og/twitter title, description and og:url (preview(); dates only)
 //   GET  /robots.txt, /sitemap.xml   made here so the domain is never hardcoded
 //   GET  /api/live?trip=ID  CTA "follow this train" for the trip's run number (runs.json "live"), at most one CTA call per run per 30 s;
 //                           keeps the last good answer 10 min so short CTA errors don't blank the train. Needs secret CTA_KEY.
@@ -48,7 +49,7 @@ export const EVENTS = {
   cta_follow: { line: pick(LINES) },
   fade_change: { to: pick(['dim', 'hide', 'undim', 'unhide']), why: pick(['clock', 'done', 'next_leg', 'live']) },
   engaged: { page: pick(['list', 'trip']) },
-  share: { page: pick(['list', 'trip']) },               // the Share button (Dec 13); shared links come back as src tag "share"
+  share: { page: pick(['list', 'trip', 'stop']), line: opt(pick(LINES)) },   // the Share button (Dec 13); shared links come back as src tag "share". stop (Dec 15): page 1 with a pinned stop, its line only, never the station
   feedback_open: { page: pick(['list', 'trip']) },       // the letter opened; counts only, never the words
   feedback_sent: { page: pick(['list', 'trip']) },
 };                                                       // share_preview is counted by the Worker only, so it isn't here: /api/hit drops it
@@ -129,14 +130,17 @@ export default {
       if (!env.ADMIN_KEY || url.searchParams.get('key') !== env.ADMIN_KEY) return new Response('Forbidden', { status: 403 });
       return exportAll(url, env);
     }
-    const app = req.method === 'GET' && env.DB && (isHome(url.pathname) || url.pathname.startsWith('/og/')) ? previewApp(req.headers.get('user-agent')) : '';
+    // me=1 (the owner testing a pasted link, Dec 15): served as usual, never counted; the page's og:image carries it too, so the picture isn't counted either
+    const me = url.searchParams.get('me') === '1';
+    const app = req.method === 'GET' && env.DB && !me && (isHome(url.pathname) || url.pathname.startsWith('/og/')) ? previewApp(req.headers.get('user-agent')) : '';
     if (app) { const p = sharePreview(url, app, env); if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p; }
     if (url.pathname === '/robots.txt') return new Response(robots(url.origin), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'max-age=3600' } });
     if (url.pathname === '/sitemap.xml') return new Response(sitemap(url.origin), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'max-age=3600' } });
     const res = await env.ASSETS.fetch(req);
     if (isHome(url.pathname)) {
       const block = req.method === 'GET' ? await homeBlock(env, url.origin).catch(() => '') : '';
-      return shareLinks(res, url.origin, block);
+      const pv = req.method === 'GET' && (url.searchParams.has('stop') || url.searchParams.has('run')) ? await homePreview(env, url).catch(() => null) : null;
+      return shareLinks(res, url.origin, block, pv, me);
     }
     return res;
   },
@@ -516,10 +520,15 @@ async function logPage(url, env) {
 // paths into https://<this host>/..., so they stay right on workers.dev and after the move to a domain.
 // The canonical is always <origin>/ : query strings (?src=, ?theme=, ?me=) never reach it.
 // block: plain HTML for search engines and no-JS visitors, put inside the empty <main id="app"> (app.js replaces it).
-export async function shareLinks(res, origin, block = '') {
+// pv: a shared stop or trip link's own preview {title, desc, url} (preview()), else the site's card as written in index.html.
+export async function shareLinks(res, origin, block = '', pv = null, me = false) {
   if (!(res.headers.get('content-type') || '').includes('text/html')) return res;
   let html = (await res.text()).replace(/(<meta property="og:(?:url|image)" content=")\//g, `$1${origin}/`)
     .replace(/(<link rel="canonical" href=")\//, `$1${origin}/`).replace(/("url":\s*")\/(")/, `$1${origin}/$2`);
+  if (pv) { const set = (attr, v) => { html = html.replace(new RegExp(`(<meta ${attr}=")[^"]*(")`), (m, a, b) => a + escH(v) + b); };
+    set('property="og:title" content', pv.title); set('name="twitter:title" content', pv.title);
+    set('property="og:description" content', pv.desc); set('name="twitter:description" content', pv.desc); set('property="og:url" content', origin + pv.url); }
+  if (me) html = html.replace(/(<meta property="og:image" content="[^"?]*)(")/, '$1?me=1$2');   // owner's test link: the picture fetch isn't counted either
   if (block) html = html.replace('<main id="app"></main>', () => `<main id="app">${block}</main>`);
   const headers = new Headers(res.headers); headers.delete('content-length');
   return new Response(html, { status: res.status, headers });
@@ -546,7 +555,7 @@ export function seoBlock(runs, stations, lines, str, today) {
     : `${lineName(r.line)} · ${escH(start(r) || '')} to ${escH(r.toLabel || r.to)}${r.after ? `, same train goes on from the ${lineName(byId[r.after] ? byId[r.after].line : r.line)}` : r.depart ? `, leaves ${fmtTime(r.depart)}` : ''}`;
   const used = [...new Set((up.length ? up : runs).map(r => r.line))].filter(l => stations[l]);
   const help = (str.help || []).slice(0, 3).map(([a, b]) => `<p><b>${escH(a)}</b> ${escH(b)}</p>`).join('');
-  return '<div class="wrap seo"><h1>Chicago Holiday Train schedule, stop by stop</h1>' +
+  return '<div class="wrap seo"><h1>Chicago Holiday Train schedule at every station</h1>' +
     '<p>See when Chicago\'s CTA Holiday Train reaches every station, on a map of the line. Times are estimates from the timetable; on the day, follow the train live.</p>' + help +
     '<h2>Upcoming trips</h2>' + (up.length ? `<ul>${up.map(r => `<li><b>${fmtDay(r.date)}</b> · ${trip(r)}</li>`).join('')}</ul>` : '<p>No more trips this season.</p>') +
     '<h2>Stations</h2>' + used.map(l => `<h3>${lineName(l)}</h3><p>${stations[l].map(escH).join(' · ')}</p>`).join('') +
@@ -558,6 +567,41 @@ async function homeBlock(env, base) {
   const runs = runsJ.runs || [], today = day(), up = runs.filter(r => r.date >= today), ls = [...new Set((up.length ? up : runs).map(r => r.line))];
   const stations = Object.fromEntries(await Promise.all(ls.map(async l => [l, ((await getAsset(env, base, `/data/stations_${l}.json`).catch(() => ({}))).stations || []).map(s => s.name)])));
   return seoBlock(runs, stations, lines, str, today);
+}
+
+// ---------- previews for shared stop and trip links (docs/research/share-links-handoff.md 5) ----------
+// /?stop=<line>:<slug> -> "Holiday Train at Belmont" + the dates of the trains still to pass there (dates only, no times: the Worker keeps no copy
+// of the app's timing); /?run=<id> -> "Red Line Holiday Train · Sat Dec 19" + where and when it leaves. Unknown line, station or trip: null (the
+// site card). The stop value is only read here, never stored or counted. Same picture for every preview.
+export const slug = n => String(n).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');   // same as app.js
+const fmtPM = t => fmtTime(t).replace(/[ap]m$/, m => m.toUpperCase());
+const listAnd = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+// stations: line -> names in route order; skips: data/skips.json "skip" list
+export function preview(q, runs, stations, lines, skips, today) {
+  const byId = Object.fromEntries(runs.map(r => [r.id, r])), from = r => (r.after && byId[r.after] ? byId[r.after].to : r.from);
+  const lineName = l => { const lb = (lines[l] && lines[l].label) || l; return lb.charAt(0) + lb.slice(1).toLowerCase() + ' Line'; };
+  const st = q.get('stop'), id = q.get('run');
+  if (st) {
+    const [l, sl] = st.toLowerCase().split(':'), names = LINES.includes(l) && stations[l] || [], name = sl && names.find(n => slug(n) === sl);
+    if (!name) return null;
+    const at = n => names.reduce((a, x, i) => (x === n ? a.concat(i) : a), []);
+    const skipped = r => skips.some(k => [].concat(k.stations || []).includes(name) && (k.lines === 'all' || [].concat(k.lines || []).includes(l)) && (!k.from || r.date >= k.from) && (!k.to || r.date <= k.to));
+    // a trip passes the stop when it runs on that line between its first and last stop (index order; the Loop trips run in it too) or names it in via
+    const passes = r => r.line === l && !skipped(r) && (r.parked ? r.to === name : (() => { const a = at(from(r)), b = at(r.to); if (!a.length || !b.length) return false;
+      const lo = Math.min(a[0], b[0]), hi = Math.max(a[0], b[0]); return at(name).some(i => i >= lo && i <= hi) || [].concat(r.via || []).includes(name); })());
+    const ds = [...new Set(runs.filter(r => r.date >= today && passes(r)).map(r => r.date))].sort();
+    return { title: `Holiday Train at ${name}`, desc: ds.length ? `Trains on ${listAnd(ds.map(fmtDay))}` : 'No more trains this season.', url: `/?stop=${l}:${sl}` };
+  }
+  const r = id && byId[id]; if (!r) return null;
+  const desc = r.parked ? `Parked at ${r.to}${r.depart ? ` from ${fmtPM(r.depart)}` : ''}.` : r.after ? `From ${from(r)} to ${r.toLabel || r.to}. Every stop on the map.`
+    : `Leaves ${r.from}${r.depart ? ' ' + fmtPM(r.depart) : ''}. Every stop on the map.`;
+  return { title: `${lineName(r.line)} Holiday Train · ${fmtDay(r.date)}`, desc, url: `/?run=${encodeURIComponent(r.id)}` };
+}
+async function homePreview(env, url) {
+  const base = url.origin, [runsJ, lines, skipsJ] = await Promise.all([getAsset(env, base, '/data/runs.json'), getAsset(env, base, '/data/lines.json'), getAsset(env, base, '/data/skips.json').catch(() => ({}))]);
+  const l = String(url.searchParams.get('stop') || '').toLowerCase().split(':')[0], stations = {};
+  if (LINES.includes(l)) stations[l] = ((await getAsset(env, base, `/data/stations_${l}.json`).catch(() => ({}))).stations || []).map(s => s.name);
+  return preview(url.searchParams, runsJ.runs || [], stations, lines, skipsJ.skip || [], day());
 }
 
 // ---------- letters from riders ("Write to us", docs/research/2026-12-13-share-feedback-handoff.md) ----------

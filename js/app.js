@@ -147,6 +147,7 @@
       await Promise.all([...new Set(S.runs.flatMap(r => legsOf(r).map(l => l.line)))].map(l => getJSON('data/stations_' + l + '.json').then(j => { S.stations[l] = j; }).catch(() => {}))
         .concat(getJSON('data/holiday_times.json').then(j => { S.hol = j; }).catch(() => { S.hol = {}; })));   // the holiday train's usual delay (expectedAt)
       await linkTrips();
+      await fromLink();
       route();
     } catch (e) {
       $('#app').innerHTML = '<div class="wrap"><p class="note">Could not load the schedule. ' + esc(e.message) +
@@ -376,6 +377,22 @@
   const pinGet = () => { try { const p = JSON.parse(sessionStorage.getItem(PIN) || 'null'); return p && p.line && p.name ? p : null; } catch (e) { return null; } };
   const pinSet = p => { const o = S.pin; if (p ? !o || o.line !== p.line || o.name !== p.name : o) Track.send({ e: 'pin_set', line: (p || o).line, act: !p ? 'clear' : o ? 'change' : 'set' });   // the line only, never the station
     try { if (p) sessionStorage.setItem(PIN, JSON.stringify({ line: p.line, name: p.name })); else sessionStorage.removeItem(PIN); } catch (e) { /* private mode: this page only */ } S.pin = p; };
+  // shared links (docs/research/share-links-handoff.md): ?stop=<line>:<slug> sets the pin for this visit (as if picked by hand), ?run=<id> opens
+  // that trip as #run-<id>; both leave the address like ?src= does, so a reload or a re-share doesn't repeat them. Unknown line, station or trip: page 1.
+  const slug = n => String(n).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');   // "95th/Dan Ryan" -> "95th-dan-ryan"
+  async function fromLink() {
+    let u; try { u = new URL(location.href); } catch (e) { return; } const q = u.searchParams, run = q.get('run'), st = q.get('stop');
+    if (run === null && st === null) return;
+    q.delete('run'); q.delete('stop');
+    if (run && !u.hash && S.runs.some(r => r.id === run)) u.hash = '#run-' + encodeURIComponent(run);
+    const [l, sl] = String(st || '').toLowerCase().split(':');
+    if (sl && Object.hasOwn(S.lines, l)) {
+      if (!S.stations[l]) await getJSON('data/stations_' + l + '.json').then(j => { S.stations[l] = j; }).catch(() => {});
+      const n = ((S.stations[l] || {}).stations || []).map(x => x.name).find(n => slug(n) === sl);
+      if (n) pinSet({ line: l, name: n });
+    }
+    try { history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* viewer may block */ }
+  }
   const lineNm = l => { const L = S.lines[l]; return L ? L.label.charAt(0) + L.label.slice(1).toLowerCase() : l; };
   // every stop of every trip from today on: "line|name" -> [{run, k, j, t}] in date + time order (skipped stops are not passes)
   function passIdx() {
@@ -721,22 +738,37 @@
   }
 
   // ---------- share, footer links, bottom band, feedback letter (docs/research/2026-12-13-share-feedback-handoff.md) ----------
-  // Share replaces "?" in both top bars; help moved to the footer ("How this works"). Shared link: page 1 = the site root, a trip page = its
-  // #run-<id> link, always with ?src=share (counted as a src tag, then dropped from the address by Track.init).
+  // Share replaces "?" in both top bars; help moved to the footer ("How this works"). Shared link (share-links handoff, Dec 15): page 1 = the site
+  // root, or ?stop=<line>:<slug> when a stop is pinned ("shares what you see"); a trip page = ?run=<id>; always with ?src=share (counted as a src
+  // tag, then dropped from the address by Track.init). text = what SMS and apps with no preview show.
   const SHARE_ICON = '<svg class="si" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 11V2.5M5.5 6 9 2.5 12.5 6M3.5 9.5v5.5h11V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const shareBtn = () => `<button class="share" id="share" type="button"><i class="str" aria-hidden="true"></i><span class="tg">${SHARE_ICON}<i class="hole" aria-hidden="true"></i><span class="sw">${esc(S.str.share)}</span></span></button>`;
   function bindShare(page) {
     const b = $('#share'); if (!b) return;
     b.onclick = async () => {
-      Track.send({ e: 'share', page });
-      const url = location.origin + location.pathname + '?src=share' + (page === 'trip' ? location.hash : '');
-      const title = page === 'trip' ? document.title : (S.str.pageTitle || S.str.appName);
-      if (navigator.share) { try { await navigator.share({ title, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }   // closed the share sheet: nothing to say
-      let ok = false;
-      try { await navigator.clipboard.writeText(url); ok = true; } catch (e) {
-        try { const t = document.createElement('textarea'); t.value = url; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;opacity:0;top:0'; document.body.appendChild(t); t.select(); ok = document.execCommand('copy'); t.remove(); } catch (e2) { /* nothing more to try */ } }
+      const { pg, url, title, text } = shareWhat(page);
+      Track.send({ e: 'share', page: pg, ...(pg === 'stop' ? { line: S.pin.line } : {}) });   // a stop share: its line only, never the station
+      if (navigator.share) { try { await navigator.share({ title, text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }   // closed the share sheet: nothing to say
+      let ok = false; const all = text + ' ' + url;
+      try { await navigator.clipboard.writeText(all); ok = true; } catch (e) {
+        try { const t = document.createElement('textarea'); t.value = all; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;opacity:0;top:0'; document.body.appendChild(t); t.select(); ok = document.execCommand('copy'); t.remove(); } catch (e2) { /* nothing more to try */ } }
       toast(ok ? S.str.copied : url);   // copy blocked: show the link itself so it can be copied by hand
     };
+  }
+  function shareWhat(page) {
+    const s = S.str, base = location.origin + location.pathname, R = S.cur && S.cur.run;
+    if (page === 'trip' && R) {
+      const f = fmt(hm(R.depart)), from = R.from || legsOf(R)[0].from;
+      const text = (R.parked ? s.shareParked : s.shareTrip).replace('{line}', lineNm(R.line)).replace('{day}', dayLabel(R.date)).replace('{from}', from).replace('{t}', f.t + ' ' + f.ap);
+      return { pg: 'trip', url: base + '?run=' + encodeURIComponent(R.id) + '&src=share', title: document.title, text };
+    }
+    const p = S.pin;
+    if (page === 'list' && p) {   // the next pass that hasn't gone by, at its timetable time ("about"), + more times when there are more
+      const up = passesAt(p).filter(x => passNow(x).k !== 'passed'), x = up[0], f = x && fmt(Math.round(x.t)), title = s.shareStopTitle.replace('{stop}', p.name);
+      const text = x ? s.shareStop.replace('{stop}', p.name).replace('{day}', dayLabel(x.run.date)).replace('{t}', f.t + ' ' + f.ap).replace('{more}', up.length > 1 ? s.shareMore : '') : title + '.';
+      return { pg: 'stop', url: base + '?stop=' + p.line + ':' + slug(p.name) + '&src=share', title, text };
+    }
+    return { pg: 'list', url: base + '?src=share', title: s.pageTitle || s.appName, text: s.shareList };
   }
   // a short note at the bottom (ink panel), above page 1's band
   function toast(msg) {
@@ -965,7 +997,7 @@
     syncL2();
     bind(); bindShare('trip'); scrollTo(0, 0); Track.view('trip'); Track.trip(run, via, look);
     if (dk) syncList(); else $('.stops').addEventListener('toggle', e => { if (e.target.open) Track.send({ e: 'list_open' }); });
-    document.title = `${tf.t} ${tf.ap} ${L.label.charAt(0) + L.label.slice(1).toLowerCase()} ${(run.parked ? s.parkedAt : s.to).toLowerCase()} ${tdest} · ${s.shortName || s.appName}`;
+    document.title = `${dayLabel(run.date)}, ${tf.t} ${tf.ap} ${L.label.charAt(0) + L.label.slice(1).toLowerCase()} ${(run.parked ? s.parkedAt : s.to).toLowerCase()} ${tdest} · ${s.shortName || s.appName}`;
     if (S.navigated) $('#dock h1').focus({ preventScroll: true }); S.navigated = true;
     fitChips(); if (document.fonts) document.fonts.ready.then(fitChips);
     // other days (and parked trains): open on the first stop, the way today's trip opens on the train (Dec 9 feedback)
