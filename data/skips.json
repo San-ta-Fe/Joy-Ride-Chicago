@@ -1,4 +1,7 @@
 {
-  "_help": "Stations the train passes without stopping. One entry can cover many stations and lines. stations: exact names as in data/stations_<line>.json. lines: \"all\" or a list like [\"brown\", \"pink\"]. from / to (optional, YYYY-MM-DD, inclusive): only trips on those dates. note (optional): shown to riders after \"No stop at ...\". To undo, delete the entry or set \"to\" to an earlier date.",
-  "skip": []
+  "_help": "Stations the train passes without stopping. One entry can cover many stations and lines. stations: exact names as in data/stations_<line>.json. lines: \"all\" or a list like [\"brown\", \"pink\"]. from / to (optional, YYYY-MM-DD, inclusive): only trips on those dates. note (optional): shown to riders after \"No stop at ...\". keepTrack (optional, true): the train still rides that track (an express), so the track stays in the line colour; without it the track next to the stop turns grey. To undo, delete the entry or set \"to\" to an earlier date.",
+  "skip": [
+    {"stations": ["Jarvis", "Morse", "Loyola", "Granville", "Thorndale", "Bryn Mawr", "Berwyn", "Argyle", "Lawrence", "Sheridan", "Addison"],
+     "lines": ["purple"], "note": "Express train", "keepTrack": true}
+  ]
 }

@@ -215,10 +215,10 @@
     const fade = today && !past ? tripFade(run) : 'normal', dimC = fade === 'dim' ? ' dim' : '';   // dim, then hide (Phase 1.4): only finished trips fade
     const shortN = (line, n) => { const x = S.stations[line] && S.stations[line].stations.find(y => y.name === n); return (x && x.shortName) || n; };
     const dest = run.toLabel || legs[legs.length - 1].to, sa = past ? [] : santa(run, run._ct);
-    const aria = `${t.t} ${t.ap}, ${longLabel(run.date)}, ${L.label}${L2 ? ' then ' + L2.label : ''} line${pk ? ', parked at ' + dest : `${run.from ? ' from ' + run.from : ''}, to ${dest}`}${sa.length ? '. ' + sa.map(x => x.text).join('. ') : ''}${dimC ? ', ' + S.str.probDone.toLowerCase() : ''}`;
+    const aria = `${t.t} ${t.ap}, ${longLabel(run.date)}, ${L.label}${L2 ? ' then ' + L2.label : ''} line${pk ? ', parked at ' + dest : `${run.from ? ' from ' + run.from : ''}, to ${dest}${run.express ? ', ' + S.str.express.toLowerCase() : ''}`}${sa.length ? '. ' + sa.map(x => x.text).join('. ') : ''}${dimC ? ', ' + S.str.probDone.toLowerCase() : ''}`;
     // time first (it is the start time, so the start station sits right under it), then "TO" like other tracking apps; the date is a small label
     const from = pk ? '' : run.from || (run._ct ? run._ct.info[run._ct.origin].name : '');
-    let nStops = 0; if (!pk) try { const P = plan(run); if (P) nStops = P.CT.order.length; } catch (e) { /* no station data */ }
+    let nStops = 0; if (!pk) try { const P = plan(run); if (P) nStops = P.CT.order.filter(k => !P.CT.info[k].sk).length; } catch (e) { /* no station data */ }
     // Dec 9 tickets (docs/research/2026-12-09-trip-page-mobile-holiday.md): one height for all. Live (CTA follows the train): lit bulb,
     // "Next stop", station, "in about 3 min"; the ticket glows, the bulb stays still. Stale: "Last seen near X, N min ago", bulb off, no glow
     // (kept once CTA has seen the train today, Dec 11). Not live: unlit bulb, "Departs", the time, the route. Stub verb follows the state.
@@ -228,7 +228,7 @@
     const bulb = on => `<span class="tb${on ? ' lit' : ''}">${BULB}</span>`;
     const stub = (verb) => `<div class="stub${L2 ? ' two' : ''}" style="--lc:${L.color};--lt:${L.text}">${verb ? `<div class="vb">${esc(verb)}</div>${ARW}` : past ? '' : ARW}<div class="ln">${esc(L.label)}</div>${L2 ? `<div class="ln2" style="background:${L2.color};color:${L2.text}">+ ${esc(L2.label)}</div>` : ''}${nStops ? `<div class="ns sr">${nStops} ${esc(s.stops)}</div>` : ''}</div>`;
     const date = withDate ? `<div class="date">${esc(dayLabel(run.date))}</div>` : '';
-    const route = pk ? '' : `${esc(from ? shortN(run.line, from) + ' → ' : '')}${esc(run.toLabel || shortN(legs[legs.length - 1].line, dest))}`;
+    const route = pk ? '' : `${esc(from ? shortN(run.line, from) + ' → ' : '')}${esc(run.toLabel || shortN(legs[legs.length - 1].line, dest))}${run.express ? ` · ${esc(s.express)}` : ''}`;   // express (runs.json): "Linden → The Loop · Express", plain ink
     // your stop (pick your stop): "Wilson · 7:07 pm" on a trip that stops there; nothing on one that doesn't (Z, Dec 11: no "Doesn't stop at" line,
     // no fade; the stop card already lists the trips that stop there, and dim means finished only)
     const pl = past ? '' : pinLine(run), pinT = pl || '', pinH = pinT ? `<div class="pinl">${esc(pinT)}</div>` : '', pinC = '';
@@ -493,7 +493,9 @@
     const nextOf = (l, n) => { const x = passesAt({ line: l, name: n }).find(p => passNow(p).k !== 'passed'); if (!x) return s.noTrainHere;
       return (x.run.date === chiYmd(S.now) ? s.pickToday : dayLabel(x.run.date)) + ' · ' + tmLow(x.t); };
     const row = (l, n) => { const L = S.lines[l]; return `<button class="prow" data-l="${esc(l)}" data-n="${esc(n)}" style="--lc:${L.color}"><span class="nm">${esc(n)}</span><span class="ln">${esc(lineNm(l))}</span><span class="nx">${esc(nextOf(l, n))}</span></button>`; };
-    const names = l => [...new Set(((S.stations[l] || {}).stations || []).map(x => x.name))];
+    // a stop every trip of the line passes without stopping (an undated skips.json rule: Purple express) is not offered
+    const never = (l, n) => (S.skips || []).some(r => !r.from && !r.to && (r.stations || []).includes(n) && (r.lines === 'all' || r.lines === '*' || (r.lines || []).includes(l)));
+    const names = l => [...new Set(((S.stations[l] || {}).stations || []).map(x => x.name))].filter(n => !never(l, n));
     const draw = () => { const t = q.value.trim().toLowerCase();
       if (t) { const all = Object.keys(S.lines).flatMap(l => names(l).map(n => [l, n])), lo = n => n.toLowerCase();
         const hits = all.filter(([, n]) => lo(n).startsWith(t)).concat(all.filter(([, n]) => !lo(n).startsWith(t) && lo(n).includes(t))).slice(0, 30);
@@ -987,7 +989,7 @@
     // riders read a trip from its start; the line name only for screen readers), then the loud line: "Next stop Kimball 1:13 pm" + any problem after it.
     const nm = x => x.label.charAt(0) + x.label.slice(1).toLowerCase(), today = run.date === chiYmd(S.now), cap = x => x.charAt(0).toUpperCase() + x.slice(1).toLowerCase();
     const from0 = run.from || CT.info[CT.origin].name;
-    const tripHead = `<h1 class="t0" tabindex="-1"><span class="ln sr">${esc(nm(L))}${L2 ? ` + ${esc(nm(L2))}` : ''} ${esc(cap(s.lineWord))}, </span><span class="ft">${run.parked ? `${esc(cap(s.parkedAt))} ${esc(tdest)}` : `${esc(cap(s.from))} ${esc(from0)} ${esc(s.to.toLowerCase())} ${esc(tdest)}`}</span></h1>`;
+    const tripHead = `<h1 class="t0" tabindex="-1"><span class="ln sr">${esc(nm(L))}${L2 ? ` + ${esc(nm(L2))}` : ''} ${esc(cap(s.lineWord))}, </span><span class="ft">${run.parked ? `${esc(cap(s.parkedAt))} ${esc(tdest)}` : `${esc(cap(s.from))} ${esc(from0)} ${esc(s.to.toLowerCase())} ${esc(tdest)}${run.express ? ` · ${esc(s.express)}` : ''}`}</span></h1>`;
     // the bottom bar on days without live tracking (other days, parked trains): same shape as the live one, label · first stop · time, then one small line
     const st0 = run.parked ? tdest : (CT.info[CT.origin].short || CT.info[CT.origin].name), fd = fmt(CT.times[CT.origin] ?? hm(run.depart));
     const sub0 = [today ? '' : dayLabel(run.date), past || today || run.parked ? '' : canLive(run) ? s.liveOnS : s.notLive].filter(Boolean).join(' · ');
@@ -1165,9 +1167,11 @@
       if (c.p.sk) return `<div class="chip sk${c.cls ? ' ' + c.cls : ''}" data-i="${base + c.p.i}" style="left:${c.left.toFixed(1)}px;top:${c.top.toFixed(1)}px">${c.num ? `<i class="nb">${c.num}</i>` : ''}<b>${esc(S.str.noStop)}</b><span>${esc(c.p.name)}</span></div>`;
       const my = !!S.pin && run.line === S.pin.line && st.stations[c.p.i].name === S.pin.name;
       return `<div class="chip${c.cls ? ' ' + c.cls : ''}${c.p.sw ? ' hs' : ''}${!base && c.p.i === T.origin ? ' o' : ''}${my ? ' mine' : ''}"${my ? ` data-ys="${esc(S.str.yourStopTag)}"` : ''} data-i="${base + c.p.i}" data-plan="${f.t} ${f.ap}" style="left:${c.left.toFixed(1)}px;top:${c.top.toFixed(1)}px">${c.num ? `<i class="nb">${c.num}</i>` : ''}<b>${f.t}${f.ap !== a0 ? `<small>${f.ap}</small>` : ''}</b>${c.t1 ? '' : `<span>${sa.some(x => x.at === st.stations[c.p.i].name) ? HAT : ''}${esc(c.p.name)}</span>${c.p.sw ? `<em class="sw">${esc(S.str.santaShort || 'Santa')} ${esc(c.p.sw)}</em>` : ''}`}</div>`; };
-    // track next to a skipped stop: [child station index] whose stored "trk" runs from its parent
+    // track next to a skipped stop: [child station index] whose stored "trk" runs from its parent. A rule with keepTrack (Purple express:
+    // the train rides that track, it only doesn't stop) keeps the line colour
+    const grey = n => { const r = skipRule(run, n); return !!r && !r.keepTrack; };
     const segs = []; T.order.forEach((i, k) => { const j = T.order[k + 1]; if (j == null) return;
-      if (!skipRule(run, st.stations[i].name) && !skipRule(run, st.stations[j].name)) return;
+      if (!grey(st.stations[i].name) && !grey(st.stations[j].name)) return;
       const ch = (st.stations[j].prev ?? j - 1) === i ? j : i; if (st.stations[ch].trk) segs.push(st.stations[ch].trk); });
     (T.skip || []).forEach(j => { const a = st.stations[j], b = st.stations[j + 1];
       if (a.trk && !segs.includes(a.trk)) segs.push(a.trk); if (b && (b.prev ?? j) === j && b.trk && !segs.includes(b.trk)) segs.push(b.trk); });
@@ -1545,13 +1549,16 @@
       const good = (flt ? s.eta : ok1).filter(e => { const k = e.staNm + '|' + e.arrT; if (dup.has(k)) return false; dup.add(k); return true; }).map(e => Object.assign({}, e, { rt: code(e.rt) }));
       const lines = legsOf(R).map(l => RT[l.line]), nx = R.next && S.runs.find(r => r.id === R.next);
       const rts = [...new Set(good.map(e => e.rt).filter(Boolean))], pv = R.prevId && S.runs.find(r => r.id === R.prevId);
-      const O = T.order, idx = {}; O.forEach((i, j) => { (idx[nameOf(i)] = idx[nameOf(i)] || []).push(j); });
+      const O = T.order, idx = {}; O.forEach((i, j) => { if (!T.info[i].sk) (idx[nameOf(i)] = idx[nameOf(i)] || []).push(j); });
+      // a stop this trip passes without stopping (Purple express) is never matched, never the next stop; CTA listing one is ignored, not read as off route
+      const skN = new Set(O.filter(i => T.info[i].sk).map(nameOf).filter(n => !idx[n]));
       // CTA may label the train with a linked trip's line (relabels late, or an Orange train runs the Brown route): accept that
       // label once the soonest stop is on our route and our first stop isn't still ahead of it; past our route = handed off
       const own = !rts.length || rts.some(r => lines.includes(r)), chain = [pv, nx].filter(Boolean).map(r => RT[r.line]);
       if (!own && !rts.some(r => chain.includes(r))) return off();
       // same run, so a linked trip's label is the same train (CTA mixes them: tonight Brown stops came as "Orange Line", Loop stops as "Brown Line")
-      const use = (own ? good.filter(e => !e.rt || lines.includes(e.rt) || chain.includes(e.rt)) : good).map(e => Object.assign({}, e, { t: clk(e.arrT) })).sort((a, b) => a.t - b.t);
+      const use = (own ? good.filter(e => !e.rt || lines.includes(e.rt) || chain.includes(e.rt)) : good).filter(e => !skN.has(e.staNm)).map(e => Object.assign({}, e, { t: clk(e.arrT) })).sort((a, b) => a.t - b.t);
+      if (!use.length) return { why: 'stop' };   // only skipped stops listed: as if none of ours matched
       if (!own) { const o = use.findIndex(e => e.staNm === nameOf(O[0]));
         if (!idx[use[0].staNm] || o > 0) {
           if (!(nx && rts.includes(RT[nx.line]) && o < 0)) return off();

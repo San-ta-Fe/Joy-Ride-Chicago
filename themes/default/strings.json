@@ -90,6 +90,7 @@
   "ranLate": "Ran about {n} min late",
   "estTimes": "~ times are estimates",
   "noStop": "NO STOP",
+  "express": "Express",
   "noStopAt": "No stop at",
   "continuesAs": "CONTINUES AS {line} LINE",
   "noStopLoop": "No stop at {n} Loop stations",
