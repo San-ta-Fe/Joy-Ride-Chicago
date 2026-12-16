@@ -25,6 +25,12 @@ crons = ["* * * * *", "17 9 * * *"]   # every minute: poll CTA for trips in thei
 [vars]
 # ?src= tags you print on QR codes / use in shared links. Anything else is counted as "other".
 SRC_TAGS = "qr-poster,qr-flyer,qr-red,qr-prp,facebook,instagram,newsletter,friend"
+# CTA GTFS Realtime research log (Dec 16, docs/research/2026-12-16-gtfs-logging-handoff.md): CTA's Vehicle Positions and Trip Updates
+# feeds (protobuf, listed at https://transitdata.transitchicago.com/), without the key: the Worker adds ?key= from secret CTA_GTFS_KEY
+# (CTA's separate GTFS-rt key), else CTA_KEY. Empty = that feed off: if Cloudflare errors rise after deploy, empty GTFS_TU_URL first
+# (likely the bigger feed), then GTFS_VP_URL.
+GTFS_VP_URL = "https://transitdata.transitchicago.com/GtfsRealtime/VehiclePositions.pb"
+GTFS_TU_URL = "https://transitdata.transitchicago.com/GtfsRealtime/TripUpdates.pb"
 
 routes = [
   { pattern = "yourdomain.com", custom_domain = true },

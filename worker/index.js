@@ -330,7 +330,7 @@ export function flags(status, j) {
   }
   return f.join(' ');
 }
-const ODD = /http:|notjson|unsorted|lines:|fault|notours/;           // notours: a line's trains logged, our run not among them
+const ODD = /http:|notjson|notpb|unsorted|lines:|fault|notours|wrongroute/; // notours: a line's trains logged, our run not among them; wrongroute: GTFS puts our run on another line
 
 async function logAnswer(env, rn, trips, src, status, ms, raw, note) {
   const at = chiLocal(), d = at.slice(0, 10), h = await sha(status + raw.replace(/"tmst":"[^"]*"/, ''));
@@ -470,6 +470,107 @@ export async function logPositions(env, due, lines = {}) {
   }
 }
 
+// GTFS Realtime research log (docs/research/2026-12-16-gtfs-logging-handoff.md): CTA's own Vehicle Positions and Trip Updates (JSON)
+// for the holiday run and its lines, saved next to ttfollow so both feeds can be compared for the same train and minute.
+// CTA's feeds are protobuf (.pb), read by gtfsPb(); JSON is read too. Log only: the app, relay, /api/ran and replay never read these rows. An empty GTFS_VP_URL / GTFS_TU_URL turns that feed off.
+// Key: CTA_GTFS_KEY, else CTA_KEY, added as ?key= and cut out of everything saved. JSON field names may be snake_case or camelCase.
+// CTA serves GTFS Realtime as protobuf only (no JSON, checked Dec 16). gtfsPb() reads the standard gtfs-realtime.proto fields we log
+// into the same snake_case JSON the feed spec uses (enums as names); unknown fields and CTA extensions are skipped. No packages.
+const TRIP_SR = ['SCHEDULED', 'ADDED', 'UNSCHEDULED', 'CANCELED', , 'REPLACEMENT', 'DUPLICATED', 'DELETED'], STOP_SR = ['SCHEDULED', 'SKIPPED', 'NO_DATA', 'UNSCHEDULED'];
+const PB = {
+  FeedMessage: { 1: ['header', 'FeedHeader'], 2: ['entity', 'FeedEntity', 1] },
+  FeedHeader: { 1: ['gtfs_realtime_version', 's'], 3: ['timestamp', 'u'] },
+  FeedEntity: { 1: ['id', 's'], 2: ['is_deleted', 'b'], 3: ['trip_update', 'TripUpdate'], 4: ['vehicle', 'VehiclePosition'] },
+  TripUpdate: { 1: ['trip', 'TripDescriptor'], 2: ['stop_time_update', 'StopTimeUpdate', 1], 3: ['vehicle', 'VehicleDescriptor'], 4: ['timestamp', 'u'], 5: ['delay', 'i'] },
+  StopTimeUpdate: { 1: ['stop_sequence', 'u'], 2: ['arrival', 'StopTimeEvent'], 3: ['departure', 'StopTimeEvent'], 4: ['stop_id', 's'], 5: ['schedule_relationship', STOP_SR] },
+  StopTimeEvent: { 1: ['delay', 'i'], 2: ['time', 'i'], 3: ['uncertainty', 'i'] },
+  TripDescriptor: { 1: ['trip_id', 's'], 2: ['start_time', 's'], 3: ['start_date', 's'], 4: ['schedule_relationship', TRIP_SR], 5: ['route_id', 's'], 6: ['direction_id', 'u'] },
+  VehicleDescriptor: { 1: ['id', 's'], 2: ['label', 's'] },
+  VehiclePosition: { 1: ['trip', 'TripDescriptor'], 2: ['position', 'Position'], 3: ['current_stop_sequence', 'u'], 4: ['current_status', ['INCOMING_AT', 'STOPPED_AT', 'IN_TRANSIT_TO']],
+    5: ['timestamp', 'u'], 7: ['stop_id', 's'], 8: ['vehicle', 'VehicleDescriptor'] },
+  Position: { 1: ['latitude', 'f'], 2: ['longitude', 'f'], 3: ['bearing', 'f'], 5: ['speed', 'f'] },
+};
+const UTF8 = new TextDecoder();
+export function gtfsPb(buf, type = 'FeedMessage', start = 0, end = buf.length) {
+  const out = {}, dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength), spec = PB[type]; let p = start;
+  const varint = () => { let v = 0, m = 1, b, n = 0, s = p; do { if (p >= end) throw new Error('pb: cut short'); b = buf[p++]; v += (b & 127) * m; m *= 128; n++; } while (b & 128 && n < 10);
+    if (n < 8) return v;                  // past 7 bytes a Number loses digits: redo it exactly (negative ints are 10 bytes)
+    let x = 0n; for (let i = p - 1; i >= s; i--) x = (x << 7n) | BigInt(buf[i] & 127); return Number(BigInt.asIntN(64, x)); };
+  while (p < end) {
+    const tag = varint(), no = Math.floor(tag / 8), wt = tag % 8, f = spec[no];
+    let val;
+    if (wt === 0) val = varint();
+    else if (wt === 1) { if (p + 8 > end) throw new Error('pb: cut short'); val = dv.getFloat64(p, true); p += 8; }
+    else if (wt === 5) { if (p + 4 > end) throw new Error('pb: cut short'); val = dv.getFloat32(p, true); p += 4; }
+    else if (wt === 2) { const n = varint(); if (p + n > end) throw new Error('pb: cut short'); val = [p, p + n]; p += n; }
+    else throw new Error('pb: wire type ' + wt);
+    if (!f) continue;
+    const [name, t, rep] = f;
+    if (wt === 2) val = t === 's' ? UTF8.decode(buf.subarray(val[0], val[1])) : PB[t] ? gtfsPb(buf, t, val[0], val[1]) : null;
+    else if (Array.isArray(t)) val = t[val] ?? val;
+    else if (t === 'b') val = !!val;
+    else if (t === 'f') val = Math.round(val * 1e5) / 1e5;   // float32: ~1 m on lat/lon
+    if (val == null) continue;
+    if (rep) (out[name] = out[name] || []).push(val); else out[name] = val;
+  }
+  return out;
+}
+const g = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };
+const vehOf = e => g(e, 'vehicle') || {}, tuOf = e => g(e, 'trip_update', 'tripUpdate') || {};
+const tripOf = x => g(x, 'trip') || {}, vidOf = x => g(x, 'vehicle') || {};
+const isRun = (v, rn) => [g(v, 'id'), g(v, 'label')].some(x => x != null && (String(x) === rn || new RegExp(`(^|\\D)${rn}$`).test(String(x))));
+const TU_DELAY = /"delay"\s*:/;
+async function gtfsFeed(env, url) {
+  const key = env.CTA_GTFS_KEY || env.CTA_KEY || '', t0 = Date.now(); let status = 0, raw = '', j = null, bad = '';
+  try {
+    const r = await fetch(url + (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(key));
+    status = r.status; const buf = new Uint8Array(await r.arrayBuffer()), ct = r.headers.get('content-type') || '';
+    if (status !== 200 || /json|text|html/.test(ct) || [0x7b, 0x3c, 0x20].includes(buf[0])) {   // JSON, or an error / HTML page: read as text
+      raw = UTF8.decode(buf); try { j = JSON.parse(raw); } catch (e) { bad = 'notjson'; }
+    } else { try { j = gtfsPb(buf); } catch (e) { bad = 'notpb'; raw = String(e.message).slice(0, 200); } }
+  } catch (e) { raw = String(e).slice(0, 200); }
+  if (key) raw = raw.split(key).join('KEY').split(encodeURIComponent(key)).join('KEY');
+  bad = status !== 200 ? 'http:' + status : bad || (!j || typeof j !== 'object' ? 'notjson' : '');
+  const ents = bad ? [] : [].concat(g(j, 'entity') || []).filter(Boolean), head = (j && g(j, 'header')) || {};
+  return { status, ms: Date.now() - t0, bad, ents, tmst: String(g(head, 'timestamp') ?? ''), raw };
+}
+export async function logGtfs(env, due, lines = {}) {
+  const vpUrl = (env.GTFS_VP_URL || '').trim(), tuUrl = (env.GTFS_TU_URL || '').trim();
+  if (!vpUrl && !tuUrl) return;
+  const vp = vpUrl ? await gtfsFeed(env, vpUrl) : null, tu = tuUrl ? await gtfsFeed(env, tuUrl) : null;
+  // tmst first: logAnswer leaves it out of the hash, so an unchanged train folds into one row with a repeat count
+  const save = (f, run, ids, entity, note) => logAnswer(env, run, ids.join(','), 'gtfs', f.status, f.ms,
+    f.bad ? f.raw.slice(0, 2000) : JSON.stringify({ tmst: f.tmst, entity }), f.bad || note);
+  const lineOf = rn => Object.keys(lines).filter(l => (lines[l] || []).some(id => due[rn].includes(id)));
+  const routeOk = (rn, route) => !route || lineOf(rn).some(l => String(route).toLowerCase() === RT_OF[l]);
+  const tag = (rn, trip) => { const id = g(trip, 'trip_id', 'tripId'), route = g(trip, 'route_id', 'routeId');
+    return (id ? ' trip:' + id : '') + (route ? ' route:' + route : '') + (routeOk(rn, route) ? '' : ' wrongroute'); };
+  for (const [rn, ids] of Object.entries(due)) {
+    let tripIds = [];
+    if (vp) {
+      const mine = vp.ents.filter(e => isRun(vidOf(vehOf(e)), rn)), t = tripOf(vehOf(mine[0]));
+      tripIds = mine.map(e => g(tripOf(vehOf(e)), 'trip_id', 'tripId')).filter(Boolean);
+      await save(vp, rn + ':gtfs-vp', ids, mine, `vp n=${mine.length}` + (mine.length ? tag(rn, t) : ''));
+    }
+    if (tu) {
+      const mine = tu.ents.filter(e => { const u = tuOf(e); return isRun(vidOf(u), rn) || tripIds.includes(g(tripOf(u), 'trip_id', 'tripId')); });
+      const t = tripOf(tuOf(mine[0])), body = JSON.stringify(mine);
+      await save(tu, rn + ':gtfs-tu', ids, mine, `tu n=${mine.length}` + (mine.length ? tag(rn, t) + (TU_DELAY.test(body) ? '' : ' nodelay') : ''));
+    }
+  }
+  if (!vp) return;
+  for (const [line, ids] of Object.entries(lines)) {     // every train on the line: catches the holiday train under another run number
+    const runs = Object.keys(due).filter(rn => due[rn].some(id => ids.includes(id)));
+    const trains = vp.ents.filter(e => String(g(tripOf(vehOf(e)), 'route_id', 'routeId') || '').toLowerCase() === RT_OF[line]).map(e => {
+      const v = vehOf(e), t = tripOf(v), d = vidOf(v), p = g(v, 'position') || {};
+      return Object.fromEntries(Object.entries({ id: g(d, 'id'), label: g(d, 'label'), trip_id: g(t, 'trip_id', 'tripId'), route_id: g(t, 'route_id', 'routeId'),
+        stop_id: g(v, 'stop_id', 'stopId'), current_status: g(v, 'current_status', 'currentStatus'), timestamp: g(v, 'timestamp'),
+        lat: g(p, 'latitude'), lon: g(p, 'longitude') }).filter(([, x]) => x != null && x !== '')); });
+    const ours = trains.some(t => runs.some(rn => isRun(t, rn)));
+    await save(vp, line + ':gtfs-line', ids, trains, `gtfs-line n=${trains.length}` + (runs.length ? (ours ? ' ours' : ' notours') : ''));
+  }
+}
+
 // timer: every minute, poll runs whose trips are within 30 min before departure to 150 min after
 // (ttfollow for tracked runs; train locations for those runs and for every line with a trip in that window, tracked or not)
 export async function pollDue(env, nowMs = Date.now()) {
@@ -481,7 +582,10 @@ export async function pollDue(env, nowMs = Date.now()) {
     if (RT_OF[r.line]) (lines[r.line] = lines[r.line] || []).push(r.id);
     if (r.live && r.live.run && r.live.date === today) (due[r.live.run] = due[r.live.run] || []).push(r.id); }
   for (const [rn, ids] of Object.entries(due)) await fresh(env, rn, ids.join(','), 'cron');
-  if (Object.keys(due).length || Object.keys(lines).length) await logPositions(env, due, lines).catch(() => {});
+  if (Object.keys(due).length || Object.keys(lines).length) {
+    await logPositions(env, due, lines).catch(() => {});
+    await logGtfs(env, due, lines).catch(() => {});   // research log only (GTFS Realtime); never stops the rest
+  }
   return Object.keys(due).length;
 }
 
