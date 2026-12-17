@@ -593,5 +593,342 @@
     "nodata": [
       "54th/Cermak -> Cicero (regular 1 min kept)"
     ]
+  },
+  "red": {
+    "measured": "2026-12-15",
+    "log": "logs/cta-2026-12-15-run1225.json",
+    "trips": [
+      "r-1215a",
+      "r-1215b"
+    ],
+    "toEnd": {
+      "label": "95th/Dan Ryan -> Howard",
+      "total": 80,
+      "regular": 57,
+      "extra": 23,
+      "stations": [
+        {
+          "name": "95th/Dan Ryan",
+          "min": 0,
+          "regular": 0
+        },
+        {
+          "name": "87th",
+          "min": 1,
+          "regular": 1,
+          "measured": false
+        },
+        {
+          "name": "79th",
+          "min": 4,
+          "regular": 4
+        },
+        {
+          "name": "69th",
+          "min": 7,
+          "regular": 6
+        },
+        {
+          "name": "63rd",
+          "min": 11,
+          "regular": 8
+        },
+        {
+          "name": "Garfield",
+          "min": 12,
+          "regular": 10
+        },
+        {
+          "name": "47th",
+          "min": 16,
+          "regular": 12
+        },
+        {
+          "name": "Sox-35th",
+          "min": 19,
+          "regular": 14
+        },
+        {
+          "name": "Cermak-Chinatown",
+          "min": 23,
+          "regular": 17
+        },
+        {
+          "name": "Roosevelt",
+          "min": 26,
+          "regular": 20
+        },
+        {
+          "name": "Harrison",
+          "min": 28,
+          "regular": 21
+        },
+        {
+          "name": "Jackson",
+          "min": 29,
+          "regular": 22
+        },
+        {
+          "name": "Monroe",
+          "min": 31,
+          "regular": 23
+        },
+        {
+          "name": "Lake",
+          "min": 33,
+          "regular": 24
+        },
+        {
+          "name": "Grand",
+          "min": 35,
+          "regular": 26
+        },
+        {
+          "name": "Chicago",
+          "min": 37,
+          "regular": 27
+        },
+        {
+          "name": "Clark/Division",
+          "min": 40,
+          "regular": 29
+        },
+        {
+          "name": "North/Clybourn",
+          "min": 45,
+          "regular": 32
+        },
+        {
+          "name": "Fullerton",
+          "min": 49,
+          "regular": 35
+        },
+        {
+          "name": "Belmont",
+          "min": 53,
+          "regular": 38
+        },
+        {
+          "name": "Addison",
+          "min": 55,
+          "regular": 39
+        },
+        {
+          "name": "Sheridan",
+          "min": 59,
+          "regular": 41
+        },
+        {
+          "name": "Thorndale",
+          "min": 71,
+          "regular": 50
+        },
+        {
+          "name": "Granville",
+          "min": 74,
+          "regular": 51
+        },
+        {
+          "name": "Loyola",
+          "min": 75,
+          "regular": 53
+        },
+        {
+          "name": "Morse",
+          "min": 78,
+          "regular": 54
+        },
+        {
+          "name": "Jarvis",
+          "min": 80,
+          "regular": 56
+        },
+        {
+          "name": "Howard",
+          "min": 80,
+          "regular": 57
+        }
+      ]
+    },
+    "toStart": {
+      "label": "Howard -> 95th/Dan Ryan",
+      "total": 75,
+      "regular": 54,
+      "extra": 21,
+      "from": "Morse",
+      "stations": [
+        {
+          "name": "95th/Dan Ryan",
+          "min": 0,
+          "regular": 0
+        },
+        {
+          "name": "87th",
+          "min": 2,
+          "regular": 1
+        },
+        {
+          "name": "79th",
+          "min": 5,
+          "regular": 4
+        },
+        {
+          "name": "69th",
+          "min": 8,
+          "regular": 6
+        },
+        {
+          "name": "63rd",
+          "min": 11,
+          "regular": 8
+        },
+        {
+          "name": "Garfield",
+          "min": 13,
+          "regular": 10
+        },
+        {
+          "name": "47th",
+          "min": 15,
+          "regular": 12
+        },
+        {
+          "name": "Sox-35th",
+          "min": 18,
+          "regular": 14
+        },
+        {
+          "name": "Cermak-Chinatown",
+          "min": 23,
+          "regular": 17
+        },
+        {
+          "name": "Roosevelt",
+          "min": 26,
+          "regular": 20
+        },
+        {
+          "name": "Harrison",
+          "min": 28,
+          "regular": 21
+        },
+        {
+          "name": "Jackson",
+          "min": 30,
+          "regular": 22
+        },
+        {
+          "name": "Monroe",
+          "min": 31,
+          "regular": 23
+        },
+        {
+          "name": "Lake",
+          "min": 33,
+          "regular": 24
+        },
+        {
+          "name": "Grand",
+          "min": 36,
+          "regular": 26
+        },
+        {
+          "name": "Chicago",
+          "min": 38,
+          "regular": 27
+        },
+        {
+          "name": "Clark/Division",
+          "min": 41,
+          "regular": 29
+        },
+        {
+          "name": "North/Clybourn",
+          "min": 44,
+          "regular": 32
+        },
+        {
+          "name": "Fullerton",
+          "min": 48,
+          "regular": 35
+        },
+        {
+          "name": "Belmont",
+          "min": 50,
+          "regular": 38
+        },
+        {
+          "name": "Addison",
+          "min": 55,
+          "regular": 39
+        },
+        {
+          "name": "Sheridan",
+          "min": 58,
+          "regular": 41
+        },
+        {
+          "name": "Wilson",
+          "min": 61,
+          "regular": 44
+        },
+        {
+          "name": "Lawrence",
+          "min": 62,
+          "regular": 45
+        },
+        {
+          "name": "Argyle",
+          "min": 64,
+          "regular": 46
+        },
+        {
+          "name": "Berwyn",
+          "min": 67,
+          "regular": 47
+        },
+        {
+          "name": "Thorndale",
+          "min": 69,
+          "regular": 50
+        },
+        {
+          "name": "Granville",
+          "min": 71,
+          "regular": 51
+        },
+        {
+          "name": "Loyola",
+          "min": 73,
+          "regular": 53
+        },
+        {
+          "name": "Morse",
+          "min": 75,
+          "regular": 54
+        }
+      ]
+    },
+    "nodata": [
+      "95th/Dan Ryan -> 87th (regular 1 min kept, counted in toEnd)",
+      "Sheridan -> Thorndale northbound: CTA showed none of Wilson..Bryn Mawr; 12.3 min measured across the gap (regular 9); the app spreads it over the 5 stops by their regular minutes",
+      "Thorndale -> Berwyn southbound: Bryn Mawr not seen; 2.7 min measured across it (regular 3), Bryn Mawr placed by its regular minutes",
+      "Howard -> Morse southbound: toStart starts at Morse (Howard and Jarvis not seen)"
+    ],
+    "turn": {
+      "note": "Turnaround seen on Dec 15 (tools/remeasure.py, arrived -> left on the next trip). Not read by the app (turnMin in stations_red.json is 0); recorded for reference.",
+      "95th/Dan Ryan": 17.0
+    },
+    "lateVsRegular": {
+      "note": "How late the holiday train ran against the regular-train timetable on Dec 15 (tools/remeasure.py 'before' column), first seen stop -> last seen stop",
+      "r-1215a": [
+        4.3,
+        25.9
+      ],
+      "r-1215b": [
+        4.0,
+        27.9
+      ]
+    }
   }
 }
