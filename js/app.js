@@ -419,6 +419,9 @@
       let P; try { P = plan(run); } catch (e) { continue; } if (!P) continue; const C = P.CT;
       C.order.forEach((k, j) => { const I = C.info[k]; if (I.sk) return; (m[I.line + '|' + I.name] = m[I.line + '|' + I.name] || []).push({ run, k, j, t: run.parked ? hm(run.depart) : C.times[k] }); });
     }
+    // the station where a linked trip changes lines is one station (Howard: Red and Purple): either line's pick shows both lines' trains
+    for (const r of S.runs.filter(x => x.after)) { const a = S.runs.find(x => x.id === r.after); if (!a) continue;
+      const A = m[a.line + '|' + a.to], B = m[r.line + '|' + a.to]; if (A === B) continue; m[a.line + '|' + a.to] = m[r.line + '|' + a.to] = (A || []).concat(B || []); }
     Object.values(m).forEach(L => L.sort((a, b) => key(a.run.date, a.t) < key(b.run.date, b.t) ? -1 : 1));
     S.pidx = { d: today, m }; return m;
   }
@@ -441,7 +444,8 @@
     // holiday train's pace (no holiday minutes: CTA's last time there). Its time gone by: "about now", from 3 min on "may have passed"; never Passed
     // before M1's 15 min, never "Live" or "N stops away"
     if (lv && lv.on && !lv.wait && lv.j != null && lv.made != null) {
-      const a = lv.a || { j: lv.j, t: lv.at }, t0 = Math.floor(Math.max(p.t, hasHol(run) && a.t != null ? paceAt(run, a, p.j) : lv.tl && lv.tl[p.j] != null ? lv.tl[p.j] : p.t + (lv.delay || 0))),
+      const a0 = lv.a || { j: lv.j, t: lv.at }, a = a0.j === 0 && a0.t != null ? { j: 0, t: Math.min(Math.max(a0.t, m), a0.t + ESTMAX) } : a0,   // standing at its first stop: as if it left now, at most ESTMAX on
+        t0 = Math.floor(Math.max(p.t, hasHol(run) && a.t != null ? paceAt(run, a, p.j) : lv.tl && lv.tl[p.j] != null ? lv.tl[p.j] : p.t + (lv.delay || 0))),
         f5 = Math.floor(t0 / 5) * 5, t = f5 > m ? Math.max(f5, Math.ceil(p.t)) : t0;   // rounded down to 5 min, as every "about" time (decision D); never before the timetable
       return m > Math.max(t, expectedAt(run, p.j) || 0) + 15 ? { k: 'passed', t } : { k: 'about', t, due: m >= t && m < t + 3, gone: m >= t + 3 };
     }
@@ -452,6 +456,9 @@
     // "Passed" at 5:16 while its train, 10 min late on the 4:53, hadn't reached Clark/Lake; a late train must not flip a stop to passed and back)
     // not left yet (2.3): CTA says it hasn't started and its departure is past: the timetable + the minutes already late, "or later"
     if (lv && lv.nl) return { k: 'sched', t: p.t + Math.max(0, Math.floor(m - hm(run.depart))), nl: true, later: m - hm(run.depart) >= 1 };
+    // a linked trip whose train is still on the trip before it (Dec 19: the stop card said "4:23 PM · Not left yet" at 4:36): CTA has that train N min
+    // late, and it hasn't left by now: the timetable + the larger of the two, "or later". Other waiting trips: + the minutes already gone by
+    if (lv && lv.wait && lv.tl == null && (lv.est || lv.start == null)) { const x = Math.max(Math.floor(m - hm(run.depart)), run.after ? lv.pr || 0 : 0); if (x > 2) return { k: 'sched', t: p.t + x, nl: true, later: true }; }
     if (lv && lv.wait) return { k: 'sched', nl: m > hm(run.depart), t: lv.tl && lv.tl[p.j] != null ? (lv.tl[p.j] - p.t > 2 ? lv.tl[p.j] : p.t) : lv.start != null && !lv.est ? p.t + lv.start - hm(run.depart) : p.t };   // our carry-over guess no longer shifts the time (trust rule, Dec 11)   // est: our guess ("~"); CTA's times plain
     // M1 (Dec 17): the grace runs from the holiday train's usual time there (expectedAt; Red's far stops ~20 min after the timetable), never
     // earlier than the time above; lines with no holiday data: expectedAt = the timetable, as before
@@ -715,21 +722,23 @@
   function expectedAt(run, j) {
     let c; try { const P = plan(run); if (!P) return null; c = P.CT; } catch (e) { return null; }
     const L = c.order.length - 1, k = j == null ? L : j, x = extraOf(run);
-    return c.times[c.order[k]] + ((x && x[k]) || 0);
+    return c.times[c.order[k]] + ((x && x[k]) || 0) + linkExtra(run);
   }
   const expEnd = run => expectedAt(run);
+  // a linked trip ("after": Red -> Purple, Dec 19) starts when the trip before it usually gets there, so Red's usual ~22 min count for Purple too
+  const linkExtra = run => run.after ? carryExp(run) : 0;
   // true when the line has measured holiday minutes for this trip (Blue, Pink, Red)
   const hasHol = run => { const x = extraOf(run); return !!(x && x[x.length - 1] > 0); };
   // "running late" (Dec 18, Z): d = minutes behind the timetable at stop j. On lines with holiday minutes only what is 5+ min behind the holiday
   // train's usual pace there counts (Red runs ~20 min behind the regular timetable on a normal day); other lines: 2+ min, as before. 0 = not late.
-  const lateMin = (run, j, d) => { if (!hasHol(run)) return d >= 2 ? Math.round(d) : 0; const x = extraOf(run), l = Math.round(d - (x[j] || 0)); return l >= 5 ? l : 0; };
+  const lateMin = (run, j, d) => { if (!hasHol(run)) return d >= 2 ? Math.round(d) : 0; const x = extraOf(run), l = Math.round(d - (x[j] || 0) - linkExtra(run)); return l >= 5 ? l : 0; };
   // where the train likely is while CTA is quiet (Dec 18, Z's exception to the Dec 11 trust rule, always worded "Estimated at <stop>"): from the
   // last spot CTA gave {j, t} on at the holiday train's usual pace. The last stop whose time has come, never past the trip's last stop; null
   // before the next stop's time, 20+ min after CTA's word, or with no holiday minutes for the line.
   const ESTMAX = 20;
   const paceAt = (run, a, j) => a.t + expectedAt(run, j) - expectedAt(run, a.j);
   function gapEst(run, a) {
-    if (!a || a.j == null || a.t == null || !hasHol(run)) return null; const m = pageMin(); if (m - a.t > ESTMAX) return null;
+    if (!a || a.j == null || a.t == null || !hasHol(run) || a.j === 0) return null; const m = pageMin();   // a trip's first stop: the train stands there (Linden Dec 18: 8 min, Howard changing lines), nobody knows how long if (m - a.t > ESTMAX) return null;
     const C = plan(run).CT, O = C.order; let e = -1; for (let j = a.j + 1; j < O.length; j++) if (!C.info[O[j]].sk && paceAt(run, a, j) <= m) e = j;
     return e < 0 ? null : { j: e, name: C.info[O[e]].short };
   }
@@ -1862,7 +1871,7 @@
       // Phase 2.4 (Dec 11): the same train's earlier trip seen running 3+ min late (CTA's word, its passings or this page; not our model): leaves about
       // then, rounded down to 5 min (decision D), never before the timetable; "earlier trip ran late", no number
       const prevStart = (() => { const pv = prev && prev.late > LATE && prevOf(R); if (!pv) return null; const i0 = T.info[O[0]];
-        const x = pv.end + prev.late + (R.after === pv.run.id ? 0 : turnAt(i0.line, i0.name)); return x - t0 > LATE ? Math.max(t0, Math.floor(x / 5) * 5) : null; })();
+        const x = pv.end + prev.late + (R.after === pv.run.id ? 0 : turnAt(i0.line, i0.name)); const f5 = Math.floor(x / 5) * 5; return x - t0 > LATE ? Math.max(t0, f5 > minOf(now()) ? f5 : Math.max(Math.round(x), Math.ceil(minOf(now())))) : null; })();   // never a time already gone by (Dec 19: "about 4:35" at 4:36)
       const about = x => s.around.replace('{t}', ap(x));
       const ge = net ? null : fix && !fix.sch ? (V.age > STALE ? gapEst(R, fix.a) : null) : pass ? gapEst(R, pass) : null;   // Dec 18 (Z): "estimated at Wilson", as the ticket; the bulb and the stop stay where CTA last had it
       const seenTx = cta => `<b>${esc(s.lastSeenNear.replace('{stop}', stopName(O[seenNx])).replace('{t}', ago(V.age)))}</b><small>${esc(ge ? s.estAt.replace('{stop}', ge.name) : s.likelyMoving)}.</small>${cta ? ctaSmall() : ''}`;

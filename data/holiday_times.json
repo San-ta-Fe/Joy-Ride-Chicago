@@ -1,5 +1,5 @@
 {
-  "note": "Stop minutes measured from the holiday train itself (CTA run 1225 logs, tools/remeasure.py, fastest trip per stretch, or the average when a line has several days' logs (Red), rounded down). Not shown as times (stations_<line>.json keeps regular-train minutes); used for the rider line (\"usually runs about N min behind this schedule\") and for internal decisions only: when a trip is likely over, how long to wait for it, when the same train's next trip can start (js/app.js expectedAt). extra = holiday minus regular minutes from the first station.",
+  "note": "Stop minutes measured from the holiday train itself (CTA run 1225 logs, tools/remeasure.py, fastest trip per stretch, or the average when a line has several days' logs (Red, Purple), rounded down). Not shown as times (stations_<line>.json keeps regular-train minutes); used for the rider line (\"usually runs about N min behind this schedule\") and for internal decisions only: when a trip is likely over, how long to wait for it, when the same train's next trip can start (js/app.js expectedAt). extra = holiday minus regular minutes from the first station.",
   "blue": {
     "measured": "2026-12-10",
     "log": "docs/research/2026-12-10-run1225-full.json",
@@ -950,6 +950,264 @@
       "r-1217b": [
         1.0,
         21.7
+      ]
+    }
+  },
+  "purple": {
+    "measured": "2026-12-16, 2026-12-18",
+    "log": "logs/cta-2026-12-16-run1225.json, logs/cta-2026-12-18-run1225.json",
+    "trips": [
+      "p-1216b",
+      "p-1216c",
+      "p-1218a",
+      "p-1218b",
+      "p-1218c",
+      "p-1218d"
+    ],
+    "toEnd": {
+      "label": "Linden -> Merchandise Mart",
+      "total": 45,
+      "regular": 42,
+      "extra": 3,
+      "stations": [
+        {
+          "name": "Linden",
+          "min": 0,
+          "regular": 0
+        },
+        {
+          "name": "Central",
+          "min": 2,
+          "regular": 2,
+          "measured": false
+        },
+        {
+          "name": "Noyes",
+          "min": 4,
+          "regular": 4,
+          "measured": false
+        },
+        {
+          "name": "Foster",
+          "min": 4,
+          "regular": 5
+        },
+        {
+          "name": "Davis",
+          "min": 6,
+          "regular": 6
+        },
+        {
+          "name": "Dempster",
+          "min": 7,
+          "regular": 8
+        },
+        {
+          "name": "Main",
+          "min": 8,
+          "regular": 9
+        },
+        {
+          "name": "South Boulevard",
+          "min": 10,
+          "regular": 10
+        },
+        {
+          "name": "Howard",
+          "min": 13,
+          "regular": 11
+        },
+        {
+          "name": "Wilson",
+          "min": 22,
+          "regular": 18
+        },
+        {
+          "name": "Sheridan",
+          "min": 24,
+          "regular": 20
+        },
+        {
+          "name": "Belmont",
+          "min": 28,
+          "regular": 24
+        },
+        {
+          "name": "Wellington",
+          "min": 29,
+          "regular": 25
+        },
+        {
+          "name": "Diversey",
+          "min": 30,
+          "regular": 27
+        },
+        {
+          "name": "Fullerton",
+          "min": 32,
+          "regular": 29
+        },
+        {
+          "name": "Armitage",
+          "min": 34,
+          "regular": 32
+        },
+        {
+          "name": "Sedgwick",
+          "min": 39,
+          "regular": 35
+        },
+        {
+          "name": "Chicago",
+          "min": 44,
+          "regular": 39
+        },
+        {
+          "name": "Merchandise Mart",
+          "min": 45,
+          "regular": 42
+        }
+      ]
+    },
+    "toStart": {
+      "label": "Merchandise Mart -> Linden",
+      "total": 52,
+      "regular": 42,
+      "extra": 10,
+      "from": "Merchandise Mart",
+      "stations": [
+        {
+          "name": "Linden",
+          "min": 0,
+          "regular": 0
+        },
+        {
+          "name": "Central",
+          "min": 1,
+          "regular": 2
+        },
+        {
+          "name": "Noyes",
+          "min": 4,
+          "regular": 4
+        },
+        {
+          "name": "Foster",
+          "min": 4,
+          "regular": 5
+        },
+        {
+          "name": "Davis",
+          "min": 6,
+          "regular": 6
+        },
+        {
+          "name": "Dempster",
+          "min": 8,
+          "regular": 8
+        },
+        {
+          "name": "Main",
+          "min": 10,
+          "regular": 9
+        },
+        {
+          "name": "South Boulevard",
+          "min": 13,
+          "regular": 10
+        },
+        {
+          "name": "Howard",
+          "min": 13,
+          "regular": 11
+        },
+        {
+          "name": "Wilson",
+          "min": 24,
+          "regular": 18
+        },
+        {
+          "name": "Belmont",
+          "min": 32,
+          "regular": 24
+        },
+        {
+          "name": "Wellington",
+          "min": 32,
+          "regular": 25
+        },
+        {
+          "name": "Diversey",
+          "min": 34,
+          "regular": 27
+        },
+        {
+          "name": "Fullerton",
+          "min": 38,
+          "regular": 29
+        },
+        {
+          "name": "Armitage",
+          "min": 40,
+          "regular": 32
+        },
+        {
+          "name": "Sedgwick",
+          "min": 45,
+          "regular": 35
+        },
+        {
+          "name": "Chicago",
+          "min": 49,
+          "regular": 39
+        },
+        {
+          "name": "Merchandise Mart",
+          "min": 52,
+          "regular": 42
+        }
+      ]
+    },
+    "nodata": [
+      "toEnd Central: regular minutes kept",
+      "toEnd Noyes: regular minutes kept",
+      "toEnd: Jarvis, Morse, Loyola, Granville, Thorndale, Bryn Mawr, Berwyn, Argyle, Lawrence, Addison never seen, time across the gap spread by the regular minutes",
+      "toStart starts at Merchandise Mart (stops before it not seen)",
+      "toStart: Jarvis, Morse, Loyola, Granville, Thorndale, Bryn Mawr, Berwyn, Argyle, Lawrence, Sheridan, Addison never seen, time across the gap spread by the regular minutes",
+      "left out (log wrong there): p-1216a, p-1216b:Clark/Lake, p-1218b:Clark/Lake"
+    ],
+    "turn": {
+      "note": "Turnaround seen (arrived -> left on the next trip), one value per day. Reference only: the app reads turnMin.",
+      "Linden": [
+        23.7,
+        8.8
+      ]
+    },
+    "lateVsRegular": {
+      "note": "Minutes behind the regular-train timetable, first seen stop -> last seen stop",
+      "p-1216b": [
+        2.4,
+        4.3
+      ],
+      "p-1216c": [
+        4.3,
+        13.7
+      ],
+      "p-1218a": [
+        -0.7,
+        1.9
+      ],
+      "p-1218b": [
+        1.5,
+        7.0
+      ],
+      "p-1218c": [
+        4.8,
+        17.8
+      ],
+      "p-1218d": [
+        11.5,
+        14.6
       ]
     }
   }
