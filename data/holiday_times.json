@@ -1,5 +1,5 @@
 {
-  "note": "Stop minutes measured from the holiday train itself (CTA run 1225 logs, tools/remeasure.py, fastest trip per stretch, rounded down). Not shown as times (stations_<line>.json keeps regular-train minutes); used for the rider line (\"usually runs about N min behind this schedule\") and for internal decisions only: when a trip is likely over, how long to wait for it, when the same train's next trip can start (js/app.js expectedAt). extra = holiday minus regular minutes from the first station.",
+  "note": "Stop minutes measured from the holiday train itself (CTA run 1225 logs, tools/remeasure.py, fastest trip per stretch, or the average when a line has several days' logs (Red), rounded down). Not shown as times (stations_<line>.json keeps regular-train minutes); used for the rider line (\"usually runs about N min behind this schedule\") and for internal decisions only: when a trip is likely over, how long to wait for it, when the same train's next trip can start (js/app.js expectedAt). extra = holiday minus regular minutes from the first station.",
   "blue": {
     "measured": "2026-12-10",
     "log": "docs/research/2026-12-10-run1225-full.json",
@@ -595,17 +595,19 @@
     ]
   },
   "red": {
-    "measured": "2026-12-15",
-    "log": "logs/cta-2026-12-15-run1225.json",
+    "measured": "2026-12-15, 2026-12-17",
+    "log": "logs/cta-2026-12-15-run1225.json, logs/cta-2026-12-17-run1225.json",
     "trips": [
       "r-1215a",
-      "r-1215b"
+      "r-1215b",
+      "r-1217a",
+      "r-1217b"
     ],
     "toEnd": {
       "label": "95th/Dan Ryan -> Howard",
-      "total": 80,
+      "total": 79,
       "regular": 57,
-      "extra": 23,
+      "extra": 22,
       "stations": [
         {
           "name": "95th/Dan Ryan",
@@ -630,7 +632,7 @@
         },
         {
           "name": "63rd",
-          "min": 11,
+          "min": 10,
           "regular": 8
         },
         {
@@ -640,17 +642,17 @@
         },
         {
           "name": "47th",
-          "min": 16,
+          "min": 15,
           "regular": 12
         },
         {
           "name": "Sox-35th",
-          "min": 19,
+          "min": 18,
           "regular": 14
         },
         {
           "name": "Cermak-Chinatown",
-          "min": 23,
+          "min": 22,
           "regular": 17
         },
         {
@@ -670,7 +672,7 @@
         },
         {
           "name": "Monroe",
-          "min": 31,
+          "min": 30,
           "regular": 23
         },
         {
@@ -700,7 +702,7 @@
         },
         {
           "name": "Fullerton",
-          "min": 49,
+          "min": 48,
           "regular": 35
         },
         {
@@ -715,46 +717,51 @@
         },
         {
           "name": "Sheridan",
-          "min": 59,
+          "min": 58,
           "regular": 41
         },
         {
+          "name": "Bryn Mawr",
+          "min": 69,
+          "regular": 49
+        },
+        {
           "name": "Thorndale",
-          "min": 71,
+          "min": 70,
           "regular": 50
         },
         {
           "name": "Granville",
-          "min": 74,
+          "min": 72,
           "regular": 51
         },
         {
           "name": "Loyola",
-          "min": 75,
+          "min": 74,
           "regular": 53
         },
         {
           "name": "Morse",
-          "min": 78,
+          "min": 76,
           "regular": 54
         },
         {
           "name": "Jarvis",
-          "min": 80,
+          "min": 78,
           "regular": 56
         },
         {
           "name": "Howard",
-          "min": 80,
+          "min": 79,
           "regular": 57
         }
       ]
     },
     "toStart": {
       "label": "Howard -> 95th/Dan Ryan",
-      "total": 75,
+      "total": 73,
       "regular": 54,
-      "extra": 21,
+      "extra": 19,
       "from": "Morse",
       "stations": [
         {
@@ -779,12 +786,12 @@
         },
         {
           "name": "63rd",
-          "min": 11,
+          "min": 10,
           "regular": 8
         },
         {
           "name": "Garfield",
-          "min": 13,
+          "min": 12,
           "regular": 10
         },
         {
@@ -799,57 +806,57 @@
         },
         {
           "name": "Cermak-Chinatown",
-          "min": 23,
+          "min": 22,
           "regular": 17
         },
         {
           "name": "Roosevelt",
-          "min": 26,
+          "min": 25,
           "regular": 20
         },
         {
           "name": "Harrison",
-          "min": 28,
+          "min": 27,
           "regular": 21
         },
         {
           "name": "Jackson",
-          "min": 30,
+          "min": 29,
           "regular": 22
         },
         {
           "name": "Monroe",
-          "min": 31,
+          "min": 30,
           "regular": 23
         },
         {
           "name": "Lake",
-          "min": 33,
+          "min": 32,
           "regular": 24
         },
         {
           "name": "Grand",
-          "min": 36,
+          "min": 35,
           "regular": 26
         },
         {
           "name": "Chicago",
-          "min": 38,
+          "min": 36,
           "regular": 27
         },
         {
           "name": "Clark/Division",
-          "min": 41,
+          "min": 39,
           "regular": 29
         },
         {
           "name": "North/Clybourn",
-          "min": 44,
+          "min": 43,
           "regular": 32
         },
         {
           "name": "Fullerton",
-          "min": 48,
+          "min": 47,
           "regular": 35
         },
         {
@@ -859,75 +866,90 @@
         },
         {
           "name": "Addison",
-          "min": 55,
+          "min": 53,
           "regular": 39
         },
         {
           "name": "Sheridan",
-          "min": 58,
+          "min": 56,
           "regular": 41
         },
         {
           "name": "Wilson",
-          "min": 61,
+          "min": 59,
           "regular": 44
         },
         {
           "name": "Lawrence",
-          "min": 62,
+          "min": 61,
           "regular": 45
         },
         {
           "name": "Argyle",
-          "min": 64,
+          "min": 63,
           "regular": 46
         },
         {
           "name": "Berwyn",
-          "min": 67,
+          "min": 64,
           "regular": 47
         },
         {
+          "name": "Bryn Mawr",
+          "min": 66,
+          "regular": 49
+        },
+        {
           "name": "Thorndale",
-          "min": 69,
+          "min": 68,
           "regular": 50
         },
         {
           "name": "Granville",
-          "min": 71,
+          "min": 69,
           "regular": 51
         },
         {
           "name": "Loyola",
-          "min": 73,
+          "min": 71,
           "regular": 53
         },
         {
           "name": "Morse",
-          "min": 75,
+          "min": 73,
           "regular": 54
         }
       ]
     },
     "nodata": [
-      "95th/Dan Ryan -> 87th (regular 1 min kept, counted in toEnd)",
-      "Sheridan -> Thorndale northbound: CTA showed none of Wilson..Bryn Mawr; 12.3 min measured across the gap (regular 9); the app spreads it over the 5 stops by their regular minutes",
-      "Thorndale -> Berwyn southbound: Bryn Mawr not seen; 2.7 min measured across it (regular 3), Bryn Mawr placed by its regular minutes",
-      "Howard -> Morse southbound: toStart starts at Morse (Howard and Jarvis not seen)"
+      "toEnd 87th: regular minutes kept",
+      "toEnd: Wilson, Lawrence, Argyle, Berwyn never seen, time across the gap spread by the regular minutes",
+      "toStart starts at Morse (stops before it not seen)"
     ],
     "turn": {
-      "note": "Turnaround seen on Dec 15 (tools/remeasure.py, arrived -> left on the next trip). Not read by the app (turnMin in stations_red.json is 0); recorded for reference.",
-      "95th/Dan Ryan": 17.0
+      "note": "Turnaround seen (arrived -> left on the next trip), one value per day. Reference only: the app reads turnMin.",
+      "95th/Dan Ryan": [
+        17.0,
+        18.4
+      ]
     },
     "lateVsRegular": {
-      "note": "How late the holiday train ran against the regular-train timetable on Dec 15 (tools/remeasure.py 'before' column), first seen stop -> last seen stop",
+      "note": "Minutes behind the regular-train timetable, first seen stop -> last seen stop",
       "r-1215a": [
         4.3,
-        25.9
+        26.0
       ],
       "r-1215b": [
         4.0,
         27.9
+      ],
+      "r-1217a": [
+        1.3,
+        18.6
+      ],
+      "r-1217b": [
+        1.0,
+        21.7
       ]
     }
   }

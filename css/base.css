@@ -589,6 +589,7 @@ a.ticket:active { transform: scale(.98); }
 .pass .tm { display: flex; align-items: baseline; gap: 5px; align-self: flex-start; }
 .pass .tm b { font: 700 40px/1 var(--f-mono); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .pass .tm small { font: 700 15px var(--f-mono); }
+.pass .tm.ab small:first-child { font: 400 17px/1 var(--f-body); }   /* "about 6:05 PM": our estimate while CTA is quiet, word first, no live glow (Dec 18) */
 /* timetable = plain cream time, no box (Dec 9 feedback); glow = live; strike = gone */
 .pass.k-live .tm, .pass.k-here .tm { color: #FFE7A3; text-shadow: 0 0 6px rgba(var(--glow), .85), 0 0 18px rgba(var(--glow), .55); }   /* glow = live */
 .pass.k-passed .tm { color: #A39883; text-decoration: line-through 3px; }   /* strike = gone */
