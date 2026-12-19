@@ -524,6 +524,8 @@ const g = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]
 const vehOf = e => g(e, 'vehicle') || {}, tuOf = e => g(e, 'trip_update', 'tripUpdate') || {};
 const tripOf = x => g(x, 'trip') || {}, vidOf = x => g(x, 'vehicle') || {};
 const isRun = (v, rn) => [g(v, 'id'), g(v, 'label')].some(x => x != null && (String(x) === rn || new RegExp(`(^|\\D)${rn}$`).test(String(x))));
+// CTA's GTFS feeds carry buses too, and a bus can have our run's number (Dec 17-19: a bus 1225 on routes 84, 85, 80): rail routes only
+const RAIL = new Set(Object.values(RT_OF)), isRail = t => RAIL.has(String(g(t, 'route_id', 'routeId') || '').toLowerCase());
 const TU_DELAY = /"delay"\s*:/;
 async function gtfsFeed(env, url) {
   const key = env.CTA_GTFS_KEY || env.CTA_KEY || '', t0 = Date.now(); let status = 0, raw = '', j = null, bad = '';
@@ -553,12 +555,12 @@ export async function logGtfs(env, due, lines = {}) {
   for (const [rn, ids] of Object.entries(due)) {
     let tripIds = [];
     if (vp) {
-      const mine = vp.ents.filter(e => isRun(vidOf(vehOf(e)), rn)), t = tripOf(vehOf(mine[0]));
+      const mine = vp.ents.filter(e => isRail(tripOf(vehOf(e))) && isRun(vidOf(vehOf(e)), rn)), t = tripOf(vehOf(mine[0]));
       tripIds = mine.map(e => g(tripOf(vehOf(e)), 'trip_id', 'tripId')).filter(Boolean);
       await save(vp, rn + ':gtfs-vp', ids, mine, `vp n=${mine.length}` + (mine.length ? tag(rn, t) : ''));
     }
     if (tu) {
-      const mine = tu.ents.filter(e => { const u = tuOf(e); return isRun(vidOf(u), rn) || tripIds.includes(g(tripOf(u), 'trip_id', 'tripId')); });
+      const mine = tu.ents.filter(e => { const u = tuOf(e); return isRail(tripOf(u)) && (isRun(vidOf(u), rn) || tripIds.includes(g(tripOf(u), 'trip_id', 'tripId'))); });
       const t = tripOf(tuOf(mine[0])), body = JSON.stringify(mine);
       await save(tu, rn + ':gtfs-tu', ids, mine, `tu n=${mine.length}` + (mine.length ? tag(rn, t) + (TU_DELAY.test(body) ? '' : ' nodelay') : ''));
     }
