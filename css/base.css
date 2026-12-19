@@ -697,3 +697,19 @@ a.ticket:active { transform: scale(.98); }
 :root.night .paper .stampr { border-color: #F9E300; color: #F9E300; }
 .paper .sb { margin: 0; font: 700 20px/30px var(--f-head); }
 :root.lettering, :root.lettering body { overflow: hidden; }
+
+/* ---------- a time window (runs.json kind "window": Yellow, Dec 22) ---------- */
+.ticket .tline.win { --tl-big: clamp(27px, 8.4vw, 33px); --tl-ap: 14px; }
+.pass .tline.win { --tl-big: clamp(27px, 8.4vw, 34px); }
+.ticket .tline.win > b, .pass .tline.win > b { letter-spacing: -.06em; }
+.ticket.win .from { color: var(--ink); font-size: 17px; white-space: normal; }
+.wsay { margin: 14px 0 12px; color: var(--ink); font: 700 19px/1.3 var(--f-head); }
+.p2.win .ldr { color: var(--ink); z-index: 5; }
+.wp { position: absolute; z-index: 6; padding: 8px 12px 9px; border-radius: 4px; background: var(--tk); color: var(--ink); white-space: nowrap; }
+.wp h2 { display: inline; margin: 0; font: 700 19px/1.2 var(--f-head); }
+.wp p { margin: 3px 0 0; font: 400 18px/1.35 var(--f-body); }
+.wp p b { font: 600 18px/1 var(--f-mono); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.wp .ys { margin-left: 8px; }
+.wp.over { color: var(--muted); }   /* its last train has left: the words say "ended", the grey only follows */
+@media (min-width: 900px) { .dk.win .side { padding-bottom: 8px; } }
+.ticket.win .stamp { top: 22px; }   /* the long time needs its own line: PAST sits beside the top label */

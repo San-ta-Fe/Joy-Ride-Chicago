@@ -310,7 +310,12 @@ export const chicagoMs = s => { const g = Date.parse(s + 'Z'); return g - tzOff(
 export const chiLocal = (ms = Date.now()) => new Date(ms + tzOff(ms)).toISOString().slice(0, 19);  // epoch ms -> Chicago local, same format
 const getAsset = async (env, base, p) => (await env.ASSETS.fetch(new Request(new URL(p, base)))).json();
 // a trip is tracked with its own "live" {run, date}, else its "ctaRun" (or config ctaRun) on the trip's date; "ctaRun": "" turns it off
-const loadRuns = async (env, base) => { const runs = (await getAsset(env, base, '/data/runs.json')).runs || [], cfg = await getAsset(env, base, '/config.json').catch(() => ({}));
+// a time window (runs.json kind "window": every Yellow train on Dec 22): no single train, so no run number; depart / from / to and the last
+// departure (until) come from its ends, as winRuns() in app.js does. Unknown kinds and broken windows are left out.
+const HMOK = /^([01]\d|2[0-3]):[0-5]\d$/;
+export const runsOf = j => ((j && j.runs) || []).filter(r => r.kind == null || (r.kind === 'window' && Array.isArray(r.ends) && r.ends.length > 0 && r.ends.every(e => e && e.station && e.toward && HMOK.test(e.from) && HMOK.test(e.until) && e.from < e.until)))
+  .map(r => r.kind == null ? r : { ...r, ctaRun: '', live: undefined, depart: r.ends.map(e => e.from).sort()[0], until: r.ends.map(e => e.until).sort().pop(), from: r.from || r.ends[0].station, to: r.to || r.ends[0].toward });
+const loadRuns = async (env, base) => { const runs = runsOf(await getAsset(env, base, '/data/runs.json')), cfg = await getAsset(env, base, '/config.json').catch(() => ({}));
   return runs.map(r => { const rn = r.ctaRun ?? cfg.ctaRun; return r.live || !rn ? r : Object.assign({}, r, { live: { run: String(rn), date: r.date } }); }); };
 const hm = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
 const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(s)))].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
@@ -578,7 +583,7 @@ export async function pollDue(env, nowMs = Date.now()) {
   const runs = await loadRuns(env, 'https://site.local/'), at = chiLocal(nowMs), today = at.slice(0, 10), m = hm(at.slice(11, 16)), due = {}, lines = {};
   const dep = r => r.depart ? hm(r.depart) : (r.after && runs.find(x => x.id === r.after) || {}).depart ? hm(runs.find(x => x.id === r.after).depart) : null;
   for (const r of runs) { const d = dep(r);
-    if (r.date !== today && !(r.live && r.live.date === today) || d == null || m < d - 30 || m > d + 150) continue;
+    if (r.date !== today && !(r.live && r.live.date === today) || d == null || m < d - 30 || m > (r.until ? hm(r.until) + 60 : d + 150)) continue;   // a window: until an hour after its last departure
     if (RT_OF[r.line]) (lines[r.line] = lines[r.line] || []).push(r.id);
     if (r.live && r.live.run && r.live.date === today) (due[r.live.run] = due[r.live.run] || []).push(r.id); }
   for (const [rn, ids] of Object.entries(due)) await fresh(env, rn, ids.join(','), 'cron');
@@ -655,7 +660,7 @@ export function seoBlock(runs, stations, lines, str, today) {
   const lineName = l => { const lb = (lines[l] && lines[l].label) || l; return lb.charAt(0) + lb.slice(1).toLowerCase() + ' Line'; };
   const key = r => r.after && byId[r.after] ? key(byId[r.after]) + '+' : r.date + (r.depart || '99');   // a linked trip right after the one it continues
   const up = runs.filter(r => r.date >= today).sort((a, b) => key(a).localeCompare(key(b)));
-  const trip = r => r.parked ? `${lineName(r.line)} · parked at ${escH(r.to)}${r.depart ? ` from ${fmtTime(r.depart)}` : ''}`
+  const trip = r => r.until ? `${lineName(r.line)} · every train between ${escH(r.from)} and ${escH(r.to)}, ${fmtTime(r.depart)} to ${fmtTime(r.until)}` : r.parked ? `${lineName(r.line)} · parked at ${escH(r.to)}${r.depart ? ` from ${fmtTime(r.depart)}` : ''}`
     : `${lineName(r.line)} · ${escH(start(r) || '')} to ${escH(r.toLabel || r.to)}${r.after ? `, same train goes on from the ${lineName(byId[r.after] ? byId[r.after].line : r.line)}` : r.depart ? `, leaves ${fmtTime(r.depart)}` : ''}`;
   const used = [...new Set((up.length ? up : runs).map(r => r.line))].filter(l => stations[l]);
   const help = (str.help || []).slice(0, 3).map(([a, b]) => `<p><b>${escH(a)}</b> ${escH(b)}</p>`).join('');
@@ -668,7 +673,7 @@ export function seoBlock(runs, stations, lines, str, today) {
 }
 async function homeBlock(env, base) {
   const [runsJ, lines, str] = await Promise.all([getAsset(env, base, '/data/runs.json'), getAsset(env, base, '/data/lines.json'), getAsset(env, base, '/themes/default/strings.json')]);
-  const runs = runsJ.runs || [], today = day(), up = runs.filter(r => r.date >= today), ls = [...new Set((up.length ? up : runs).map(r => r.line))];
+  const runs = runsOf(runsJ), today = day(), up = runs.filter(r => r.date >= today), ls = [...new Set((up.length ? up : runs).map(r => r.line))];
   const stations = Object.fromEntries(await Promise.all(ls.map(async l => [l, ((await getAsset(env, base, `/data/stations_${l}.json`).catch(() => ({}))).stations || []).map(s => s.name)])));
   return seoBlock(runs, stations, lines, str, today);
 }
@@ -696,8 +701,8 @@ export function preview(q, runs, stations, lines, skips, today) {
     const ds = [...new Set(runs.filter(r => r.date >= today && passes(r)).map(r => r.date))].sort();
     return { title: `Holiday Train at ${name}`, desc: ds.length ? `Trains on ${listAnd(ds.map(fmtDay))}` : 'No more trains this season.', url: `/?stop=${l}:${sl}` };
   }
-  const r = id && byId[id]; if (!r) return null;
-  const desc = r.parked ? `Parked at ${r.to}${r.depart ? ` from ${fmtPM(r.depart)}` : ''}.` : r.after ? `From ${from(r)} to ${r.toLabel || r.to}. Every stop on the map.`
+  const r = id && (byId[id] || runs.find(x => (x.aka || []).includes(id))); if (!r) return null;
+  const desc = r.until ? `Every train is decorated, ${fmtPM(r.depart)} to ${fmtPM(r.until)}.` : r.parked ? `Parked at ${r.to}${r.depart ? ` from ${fmtPM(r.depart)}` : ''}.` : r.after ? `From ${from(r)} to ${r.toLabel || r.to}. Every stop on the map.`
     : `Leaves ${r.from}${r.depart ? ' ' + fmtPM(r.depart) : ''}. Every stop on the map.`;
   return { title: `${lineName(r.line)} Holiday Train · ${fmtDay(r.date)}`, desc, url: `/?run=${encodeURIComponent(r.id)}` };
 }
@@ -705,7 +710,7 @@ async function homePreview(env, url) {
   const base = url.origin, [runsJ, lines, skipsJ] = await Promise.all([getAsset(env, base, '/data/runs.json'), getAsset(env, base, '/data/lines.json'), getAsset(env, base, '/data/skips.json').catch(() => ({}))]);
   const l = String(url.searchParams.get('stop') || '').toLowerCase().split(':')[0], stations = {};
   if (LINES.includes(l)) stations[l] = ((await getAsset(env, base, `/data/stations_${l}.json`).catch(() => ({}))).stations || []).map(s => s.name);
-  return preview(url.searchParams, runsJ.runs || [], stations, lines, skipsJ.skip || [], day());
+  return preview(url.searchParams, runsOf(runsJ), stations, lines, skipsJ.skip || [], day());
 }
 
 // ---------- letters from riders ("Write to us", docs/research/2026-12-13-share-feedback-handoff.md) ----------

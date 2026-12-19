@@ -38,13 +38,14 @@
   // one time line for the stop card and the ticket: big time, AM/PM, then `extra` on the same baseline; aria-label "3:17 PM, Monday December 14".
   // The day itself is said by the day header (both lists), the weekday after AM/PM (card) and the "DEPARTS · MON 14" line (ticket)
   function timeLine(f, date, cls, extra) {
-    return `<span class="${cls} tline" aria-label="${esc(f.t.replace(/^~/, '') + ' ' + f.ap + ', ' + spokenDay(date))}"><b>${f.t}</b><small>${f.ap}</small>${extra || ''}</span>`;
+    return `<span class="${cls} tline" aria-label="${esc((f.say || f.t.replace(/^~/, '') + ' ' + f.ap) + ', ' + spokenDay(date))}"><b>${f.t}</b><small>${f.ap}</small>${extra || ''}</span>`;
   }
 
   // the small top line, one wording for the ticket and the trip page: "DEPARTS · TUE 15" / "DEPARTS · TODAY"; a parked train "PARKED · SAT 12"
   // (capitals by CSS). The date is bold ink, the word before it quiet.
+  const dayShort = date => wkday(date) + ' ' + +date.slice(8);   // "TUE 15"
   function departLine(run) {
-    const s = S.str, t = run.date === chiYmd(S.now) ? s.today : wkday(run.date) + ' ' + +run.date.slice(8);
+    const s = S.str, t = run.date === chiYmd(S.now) ? s.today : dayShort(run.date);
     return `${esc(run.parked ? s.parked : s.departs)} · <b>${esc(t)}</b>`;
   }
 
@@ -131,7 +132,7 @@
         getJSON('data/lines.json'), getJSON('data/runs.json')]);
       S.skips = ((await getJSON('data/skips.json').catch(() => ({}))).skip) || [];
       S.str = Object.assign({}, base, over); Track.note();
-      S.lines = lines; S.runs = runs.runs || [];
+      S.lines = lines; S.runs = winRuns(runs.runs);
       if (theme !== 'default') await new Promise(r => { const l = $('#theme-css'); l.onload = l.onerror = r; l.href = 'themes/' + theme + '/theme.css'; });
       document.documentElement.dataset.theme = theme;
       S.now = params.get('now') ? chiDate(params.get('now')) : new Date();
@@ -204,8 +205,90 @@
   // sign-style arrow on the ticket stub: tap the ticket to see every stop
   const ARW = '<svg class="arw" width="34" height="24" viewBox="0 0 34 24" aria-hidden="true"><path d="M2 12h24M18 3l10 9-10 9" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="square" stroke-linejoin="miter"/></svg>';
 
+  // ---------- a time window (runs.json kind "window": Yellow, Dec 22; docs/research/2026-12-18-yellow-window-handoff.md) ----------
+  // Every train on the line is a Holiday Train between two times: no single train, so no run number, no live, no times per trip.
+  // ends: [{station, toward, label?, from, until}] = first and last departure at each end of the line. The other fields the app sorts and groups by
+  // (depart, from, to) come from them here. Unknown kinds and broken windows are left out: the rest of the list still shows.
+  const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const winOk = r => Array.isArray(r.ends) && r.ends.length > 0 && r.ends.every(e => e && e.station && e.toward && HM.test(e.from) && HM.test(e.until) && hm(e.from) < hm(e.until));
+  const winRuns = list => (list || []).filter(r => r.kind == null || (r.kind === 'window' && winOk(r))).map(r => r.kind == null ? r
+    : Object.assign({}, r, { win: true, ctaRun: '', live: null, depart: r.ends.map(e => e.from).sort()[0], from: r.from || r.ends[0].station, to: r.to || r.ends[0].toward }));
+  // a trip by its id, or by one it replaced (aka: old shared links)
+  const findRun = id => S.runs.find(r => r.id === id) || S.runs.find(r => (r.aka || []).includes(id));
+  // each station in route order: its departures {to, from, until} in minutes, the last stop of a direction left out (nothing leaves there);
+  // end = when the last train gets in. About = worked out from the stop minutes, not published
+  function winAt(run) {
+    const st = S.stations[run.line], by = {}; let end = 0; if (!st) return null;
+    for (const e of run.ends) {
+      const T = trip({ line: run.line, from: e.station, to: e.toward, depart: e.from }, st), t0 = T.times[T.origin], dt = hm(e.until) - t0;
+      end = Math.max(end, T.times[T.dest] + dt);
+      T.order.forEach(i => { const w = by[i] = by[i] || { i, name: st.stations[i].name, dirs: [] }; if (i !== T.dest) w.dirs.push({ to: e.label || e.toward, from: T.times[i], until: T.times[i] + dt, about: i !== T.origin }); });
+    }
+    const stops = Object.keys(by).map(Number).sort((a, b) => a - b).map(i => { const w = by[i], d = w.dirs;
+      return Object.assign(w, { from: Math.min(...d.map(x => x.from)), until: Math.max(...d.map(x => x.until)), about: d.some(x => x.about) }); }).filter(w => w.dirs.length);
+    return { stops, from: Math.min(...run.ends.map(e => hm(e.from))), until: Math.max(...run.ends.map(e => hm(e.until))), end };
+  }
+  // where the clock is (Chicago): soon | on | last (the last train is on its way) | done
+  function winStep(run) {
+    const W = winAt(run), c = chiNow(); if (!W || run.date > c.day) return 'soon';
+    return run.date < c.day || c.min >= W.end ? 'done' : c.min >= W.until ? 'last' : c.min >= W.from ? 'on' : 'soon';
+  }
+  // "3:08–6:53" + "PM" ("11:08 AM–1:20" + "PM" when they differ)
+  const rng = (a, b) => { const f = fmt(Math.round(a)), t = fmt(Math.round(b)); return { t: `${f.t}${f.ap !== t.ap ? ' ' + f.ap : ''}–${t.t}`, ap: t.ap, say: `${f.t} ${f.ap} to ${t.t} ${t.ap}` }; };
+  // one station's line: "To Skokie 3:08–6:53" at an end, "About 3:15–7:18, both directions" between; once its last one left "To Skokie ended 6:53"
+  function winLine(w, over) {
+    const s = S.str, b = x => `<b>${esc(x)}</b>`, many = w.dirs.length > 1, f = fmt(Math.round(w.until)).t, dir = many ? s.winBoth : s.winTo.replace('{to}', w.dirs[0].to);
+    if (over) return (w.about ? s.winEndedAbout : s.winEnded).split('{t}').map(esc).join(b(f)).replace('{dir}', esc(dir));
+    const r = b(rng(w.from, w.until).t);
+    return w.about ? `${esc(s.winAbout)} ${r},<br>${esc(dir.charAt(0).toLowerCase() + dir.slice(1))}` : `${esc(dir)} ${r}`;
+  }
+  function winTicket(run, past, withDate) {
+    const s = S.str, W = winAt(run), L = S.lines[run.line], r = rng(W ? W.from : hm(run.depart), W ? W.until : hm(run.depart)), step = past ? 'done' : winStep(run), today = run.date === chiYmd(S.now);
+    const on = step === 'on' || step === 'last', fade = today && !past ? tripFade(run) : 'normal';
+    const top = past ? esc(s.completed) : on ? `${esc(s.winRunning)} · <b>${esc(s.winNow)}</b>` : step === 'done' ? `<b>${esc(s.winDone)}</b>` : `${esc(s.winStarts)} · <b>${esc(today ? s.today : dayShort(run.date))}</b>`;
+    const pl = past ? '' : pinLine(run), state = past ? s.past : on ? s.winRunning + ' ' + s.winNow : step === 'done' ? s.winDone : '';
+    const aria = `${lineNm(run.line)} ${s.lineWord.toLowerCase()}, ${longLabel(run.date)}, ${r.say}. ${s.winEvery}.${state ? ' ' + state + '.' : ''}${pl ? ' ' + pl : ''}`;
+    const inner = `<div class="body">${withDate ? `<div class="date">${esc(dayLabel(run.date))}</div>` : ''}<div class="nx"><span class="tb${on ? ' lit' : ''}">${BULB}</span><small>${top}</small></div>
+      ${timeLine(r, run.date, 'when win')}<div class="from">${esc(s.winEvery)}</div>${pl ? `<div class="pinl">${esc(pl)}</div>` : ''}</div>${past ? `<span class="stamp" aria-hidden="true">${esc(s.past)}</span>` : ''}
+      <div class="stub" style="--lc:${L.color};--lt:${L.text}">${past ? '' : `<div class="vb">${esc(s.stubPreview)}</div>${ARW}`}<div class="ln">${esc(L.label)}</div></div>`;
+    return past ? `<div class="ticket past win" role="group" data-run="${esc(run.id)}" aria-label="${esc(aria)}">${inner}</div>`
+      : `<a class="ticket win${on ? ' go' : ''}${fade === 'dim' ? ' dim' : ''}" style="--lc:${L.color}" data-fade="${fade}" href="#run-${encodeURIComponent(run.id)}" aria-label="${esc(aria)}">${inner}</a>`;
+  }
+  // the trip page's loud line and the station plates, redrawn each minute (winTick)
+  function winBar(run) {
+    const s = S.str, W = winAt(run), step = winStep(run), today = run.date === chiYmd(S.now), tm = m => tmLow(m), dy = today ? s.today : dayShort(run.date);
+    const [day, big] = step === 'soon' ? [dy, s.winStartsAt.replace('{t}', tm(W.from))] : step === 'on' ? [s.winNow, s.winUntil.replace('{t}', tm(W.until))]
+      : step === 'last' ? [s.winNow, s.winLast] : [dy, today ? s.winDone : s.completed];
+    return `<span class="l2"><span class="dep">${esc(s.winEveryTrain)} · <b>${esc(day)}</b></span> <span class="a"><b>${esc(big)}</b></span></span>`;
+  }
+  function winPlates(run) {
+    const c = chiNow(); return winAt(run).stops.map(w => { const over = run.date < c.day || (run.date === c.day && c.min > w.until), my = S.pin && S.pin.line === run.line && S.pin.name === w.name;
+      return `<div class="wp${over ? ' over' : ''}" data-i="${w.i}"><h2>${esc(w.name)}</h2>${my ? `<i class="ys">${esc(S.str.yourStopTag)}</i>` : ''}<p>${winLine(w, over)}</p></div>`; }).join('');
+  }
+  // the line's own short map: the first stop's plate beside it, the others under the track, the one furthest right first, so no leader crosses a plate
+  function winMap(run, W) {
+    const st = S.stations[run.line].stations, at = winAt(run).stops.map(w => st[w.i]), x0 = Math.min(...at.map(p => p.x)), y0 = Math.min(...at.map(p => p.y)), PX = 22, PY = 30;
+    const sx = Math.min(W < 330 ? .4 : .616, (W - 2 * PX) / Math.max(1, Math.max(...at.map(p => p.x)) - x0)), sy = 1.6;
+    S.winPos = {}; winAt(run).stops.forEach(w => { const p = st[w.i]; S.winPos[w.i] = { x: PX + (p.x - x0) * sx, y: PY + (p.y - y0) * sy }; });
+    return `<div class="tile wmap" style="width:${W}px"><img alt="" src="maps/map_${run.line}_${S.mode}.svg" style="left:0;top:0;transform-origin:0 0;transform:translate(${(PX - x0 * sx).toFixed(1)}px,${(PY - y0 * sy).toFixed(1)}px) scale(${sx.toFixed(3)},${sy})">
+      <svg class="ldr" aria-hidden="true"></svg>${Object.values(S.winPos).map(p => `<i class="dot" style="left:${p.x.toFixed(1)}px;top:${p.y.toFixed(1)}px"></i>`).join('')}<div class="wps">${winPlates(run)}</div></div>`;
+  }
+  function winFit() {
+    const t = $('.wmap'); if (!t) return; const W = t.clientWidth, els = [...t.querySelectorAll('.wp')].map(e => ({ e, p: S.winPos[e.dataset.i] })), top = els.reduce((a, b) => b.p.y < a.p.y ? b : a);
+    const put = (o, l, y) => { o.e.style.left = Math.max(0, Math.min(l, W - o.e.offsetWidth)) + 'px'; o.e.style.top = y + 'px'; return y + o.e.offsetHeight; };
+    const low = Math.max(...els.map(o => o.p.y)); let y = Math.max(put(top, top.p.x + 40, 0), low) + 40, d = '';
+    els.filter(o => o !== top).sort((a, b) => b.p.x - a.p.x).forEach(o => { d += `<path d="M${o.p.x.toFixed(1)} ${(o.p.y + 6).toFixed(1)}V${y + 4}"/>`; y = put(o, o.p.x - 13, y) + 24; });
+    t.style.height = y - 14 + 'px'; const v = t.querySelector('.ldr'); v.setAttribute('width', W); v.setAttribute('height', y); v.innerHTML = d;
+  }
+  function winTick() {
+    const R = S.cur && S.cur.run; if (S.page !== 2 || !R || !R.win || !$('.wmap')) return clearInterval(S.winT); if (document.hidden) return;
+    const b = $('#tbar'), h = winBar(R), w = $('.wps'), p = winPlates(R); if (S.winH === h + p) return; S.winH = h + p; b.innerHTML = h; w.innerHTML = p; winFit();
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.cur && S.cur.run.win) winTick(); });
+
   // ---------- page 1 ----------
   function ticket(run, past, withDate) {
+    if (run.win) return winTicket(run, past, withDate);
     const legs = legsOf(run), L = S.lines[run.line] || { label: run.line.toUpperCase(), color: '#565A5C', text: '#fff' };
     const L2 = legs.length > 1 ? S.lines[legs[legs.length - 1].line] : null;
     // Dec 11 risk fixes (docs/pm/hide-to-simplify-plan.md): no glow from the clock alone, only what CTA says (lv); the same train's next trip
@@ -401,7 +484,7 @@
     let u; try { u = new URL(location.href); } catch (e) { return; } const q = u.searchParams, run = q.get('run'), st = q.get('stop');
     if (run === null && st === null) return;
     q.delete('run'); q.delete('stop');
-    if (run && !u.hash && S.runs.some(r => r.id === run)) u.hash = '#run-' + encodeURIComponent(run);
+    const R0 = run && findRun(run); if (R0 && !u.hash) u.hash = '#run-' + encodeURIComponent(R0.id);
     const [l, sl] = String(st || '').toLowerCase().split(':');
     if (sl && Object.hasOwn(S.lines, l)) {
       if (!S.stations[l]) await getJSON('data/stations_' + l + '.json').then(j => { S.stations[l] = j; }).catch(() => {});
@@ -416,6 +499,7 @@
     const today = chiYmd(S.now); if (S.pidx && S.pidx.d === today) return S.pidx.m;
     const m = {}, key = (d, t) => d + String(Math.round(t)).padStart(5, '0');
     for (const run of S.runs.filter(r => r.date >= today)) {
+      if (run.win) { const w = winAt(run); if (w) w.stops.forEach((x, j) => (m[run.line + '|' + x.name] = m[run.line + '|' + x.name] || []).push({ run, k: x.i, j, t: x.from, w: x })); continue; }   // one pass: the station's window
       let P; try { P = plan(run); } catch (e) { continue; } if (!P) continue; const C = P.CT;
       C.order.forEach((k, j) => { const I = C.info[k]; if (I.sk) return; (m[I.line + '|' + I.name] = m[I.line + '|' + I.name] || []).push({ run, k, j, t: run.parked ? hm(run.depart) : C.times[k] }); });
     }
@@ -429,6 +513,7 @@
   // one pass now: k = day (not today) | sched | live | here | passed; t = minutes (timetable, or + the live delay)
   function passNow(p) {
     const run = p.run; if (run.date !== chiYmd(S.now)) return { k: 'day', t: p.t };
+    if (p.w) return { k: pageMin() >= winAt(run).end ? 'passed' : 'sched', t: p.t, over: pageMin() > p.w.until };   // trains still come in after the last one out
     const lv = S.lv && S.lv[run.id], m = pageMin();
     const rec = S.ranAt && S.ranAt[run.id] && S.ranAt[run.id][p.j];   // CTA's recorded passing there (Dec 9: Clark/Lake 3:40, not the timetable 3:33)
     if (rec != null) return { k: 'passed', t: rec };
@@ -479,13 +564,13 @@
     // Phase 1.8 (abnormal fix 6): passed passes leave the card (an earlier trip's passed time read as the next train)
     for (let i = st.length - 1; i >= 0; i--) if (st[i].k === 'passed') { st.splice(i, 1); ps.splice(i, 1); }
     const lastToday = ps.reduce((a, x, i) => x.run.date === today ? i : a, -1);   // "No more today" on today's last pass
-    const blocks = ps.map((x, i) => { const n = st[i], f = fmt(Math.round(n.t)), d = x.run.date, to = x.run.parked ? s.pinParked : s.pinTo.replace('{to}', destOf(x.run));
+    const blocks = ps.map((x, i) => { const n = st[i], f = x.w ? rng(x.w.from, x.w.until) : fmt(Math.round(n.t)), d = x.run.date, to = x.w ? (x.w.dirs.length > 1 ? s.winBoth : s.winTo.replace('{to}', x.w.dirs[0].to)) : x.run.parked ? s.pinParked : s.pinTo.replace('{to}', destOf(x.run));
       // the status only when it is news: a plain timetable time says nothing more
-      const line = n.nl ? (n.later ? s.orLater + ' · ' : '') + s.notLeft : n.k === 'day' || n.k === 'sched' ? '' : n.k === 'about' ? (n.gone ? s.pinMay : s.pinEst) : n.k === 'here' ? s.pinHere.replace('{stop}', p.name)
+      const line = x.w ? (n.over ? s.winOver.replace('{t}', tmLow(x.w.until)) : x.w.about ? s.winEst : s.winEveryTrain.toLowerCase()) : n.nl ? (n.later ? s.orLater + ' · ' : '') + s.notLeft : n.k === 'day' || n.k === 'sched' ? '' : n.k === 'about' ? (n.gone ? s.pinMay : s.pinEst) : n.k === 'here' ? s.pinHere.replace('{stop}', p.name)
         : n.k === 'passed' ? (i === lastToday ? s.pinPassedLast : s.pinPassed)
         : (n.n === 1 ? s.pinLive1 : s.pinLiveN.replace('{n}', n.n)) + (n.late ? ', ' + s.pinLate : '');   // plain "running late" (1.2)
-      const tm = n.k === 'here' ? `<span class="tm"><b>${esc(s.pinNow)}</b></span>` : n.k === 'about' ? `<span class="tm ab"><small>${esc(s.around.replace('{t}', '').trim())}</small><b>${n.due ? esc(s.pinNow) : f.t}</b>${n.due ? '' : `<small>${f.ap}</small>`}</span>` : timeLine(f, d, 'tm', `<small class="wd" aria-hidden="true">${esc(wkday(d))}</small>`);
-      const aria = (x.run.parked ? s.allStopsParked : s.allStopsFor).replace('{t}', f.t + ' ' + f.ap).replace('{to}', destOf(x.run)).replace('{d}', spokenDay(d)) + (line ? '. ' + line : '');
+      const tm = n.k === 'here' ? `<span class="tm"><b>${esc(s.pinNow)}</b></span>` : n.k === 'about' ? `<span class="tm ab"><small>${esc(s.around.replace('{t}', '').trim())}</small><b>${n.due ? esc(s.pinNow) : f.t}</b>${n.due ? '' : `<small>${f.ap}</small>`}</span>` : timeLine(f, d, x.w ? 'tm win' : 'tm', `<small class="wd" aria-hidden="true">${esc(wkday(d))}</small>`);
+      const aria = x.w ? `${f.say}, ${spokenDay(d)}. ${to}${line ? ', ' + line : ''}. ${s.winEvery}` : (x.run.parked ? s.allStopsParked : s.allStopsFor).replace('{t}', f.t + ' ' + f.ap).replace('{to}', destOf(x.run)).replace('{d}', spokenDay(d)) + (line ? '. ' + line : '');
       return `<a class="pass k-${n.k}" href="#run-${encodeURIComponent(x.run.id)}" aria-label="${esc(aria)}">
         <span class="pt">${tm}<span class="pl">${esc(to)}${line ? ' · ' + esc(line) : ''}</span></span><span class="pa" aria-hidden="true">${ARW}</span></a>`; });
     return `<section class="pin" aria-label="${esc(s.yourStop)}" style="--lc:${L.color};--lt:${L.text}"><div class="ph"><h2>${esc(p.name)}<span class="sr"> (${esc(lineNm(p.line))} ${esc(s.lineWord.toLowerCase())})</span></h2><a class="chg" href="#pick">${esc(s.changeStop)}</a></div>
@@ -494,7 +579,8 @@
   // the ticket's pin line: "Wilson · 7:07 pm", or null when the trip doesn't stop there (the ticket dims)
   function pinLine(run) {
     if (!S.pin) return ''; const x = passesAt(S.pin).find(q => q.run === run), s = S.str;
-    if (!x) return null; const n = passNow(x);
+    if (!x) return null; if (x.w) { if (passNow(x).over || passNow(x).k === 'passed') return `${S.pin.name} · ${s.winOver.replace('{t}', tmLow(x.w.until))}`; const r = rng(x.w.from, x.w.until); return `${S.pin.name} · ${x.w.about ? s.winAbout.toLowerCase() + ' ' : ''}${r.t} ${r.ap.toLowerCase()}`; }
+    const n = passNow(x);
     return `${S.pin.name} · ${n.k === 'here' ? s.pinNow : n.k === 'passed' ? s.pinPassed.toLowerCase() : n.k === 'about' ? (n.gone ? s.pinMay.toLowerCase() : s.around.replace('{t}', n.due ? s.pinNow.toLowerCase() : tmLow(n.t))) : tmLow(n.t) + (n.later ? ' ' + s.orLater : '')}`;
   }
   // redraw the card when its times move on (once a minute; p1Live also calls it after a CTA answer)
@@ -516,7 +602,7 @@
       <div class="pk-res" id="pres" aria-live="polite"></div>`;
     const q = $('#pq'), res = $('#pres'); let line = null;
     const nextOf = (l, n) => { const x = passesAt({ line: l, name: n }).find(p => passNow(p).k !== 'passed'); if (!x) return s.noTrainHere;
-      return (x.run.date === chiYmd(S.now) ? s.pickToday : dayLabel(x.run.date)) + ' · ' + tmLow(x.t); };
+      return (x.run.date === chiYmd(S.now) ? s.pickToday : dayLabel(x.run.date)) + ' · ' + (x.w ? rng(x.w.from, x.w.until).t + ' ' + rng(x.w.from, x.w.until).ap.toLowerCase() : tmLow(x.t)); };
     const row = (l, n) => { const L = S.lines[l]; return `<button class="prow" data-l="${esc(l)}" data-n="${esc(n)}" style="--lc:${L.color}"><span class="nm">${esc(n)}</span><span class="ln">${esc(lineNm(l))}</span><span class="nx">${esc(nextOf(l, n))}</span></button>`; };
     // a stop every trip of the line passes without stopping (an undated skips.json rule: Purple express) is not offered
     const never = (l, n) => (S.skips || []).some(r => !r.from && !r.to && (r.stations || []).includes(n) && (r.lines === 'all' || r.lines === '*' || (r.lines || []).includes(l)));
@@ -633,6 +719,7 @@
       const c = chiNow(), H = +(S.cfg && S.cfg.hideAfterMin) || 60;
       const m = c.day === run.date ? c.min : c.day === addDay(run.date, 1) ? c.min + 1440 : null; if (m == null) return ['normal', ''];
       const e = run.parked ? parkEnd(run) : expEnd(run); if (e == null || !isFinite(e)) return ['normal', ''];
+      if (run.win) return m >= e + H ? ['hidden', 'clock'] : m >= e ? ['dim', 'clock'] : ['normal', ''];   // every train in a window: its published hours, never CTA
       if (run.parked) return m > e + H ? ['hidden', 'clock'] : m > e + 5 ? ['dim', 'clock'] : ['normal', ''];   // no ride, never tracked: the clock alone (Dec 13: the Dec 12 Pink stayed all day)
       if ((S.endLog && S.endLog[run.id] != null) || (S.arr && S.arr[run.id] != null)) return ['hidden', 'done'];   // a logged arrival never un-hides
       if (laterSeen(run)) return ['hidden', 'next_leg'];
@@ -724,7 +811,7 @@
     const L = c.order.length - 1, k = j == null ? L : j, x = extraOf(run);
     return c.times[c.order[k]] + ((x && x[k]) || 0) + linkExtra(run);
   }
-  const expEnd = run => expectedAt(run);
+  const expEnd = run => run.win ? (winAt(run) || {}).end : expectedAt(run);
   // a linked trip ("after": Red -> Purple, Dec 19) starts when the trip before it usually gets there, so Red's usual ~22 min count for Purple too
   const linkExtra = run => run.after ? carryExp(run) : 0;
   // true when the line has measured holiday minutes for this trip (Blue, Pink, Red)
@@ -818,6 +905,7 @@
   function shareWhat(page) {
     const s = S.str, base = location.origin + location.pathname, R = S.cur && S.cur.run;
     if (page === 'trip' && R) {
+      if (R.win) { const w = winAt(R), r = rng(w.from, w.until); return { pg: 'trip', url: base + '?run=' + encodeURIComponent(R.id) + '&src=share', title: document.title, text: s.shareWin.replace('{line}', lineNm(R.line)).replace('{day}', dayLabel(R.date)).replace('{t}', r.t + ' ' + r.ap) }; }
       const f = fmt(hm(R.depart)), from = R.from || legsOf(R)[0].from;
       const text = (R.parked ? s.shareParked : s.shareTrip).replace('{line}', lineNm(R.line)).replace('{day}', dayLabel(R.date)).replace('{from}', from).replace('{t}', f.t + ' ' + f.ap);
       return { pg: 'trip', url: base + '?run=' + encodeURIComponent(R.id) + '&src=share', title: document.title, text };
@@ -825,6 +913,7 @@
     const p = S.pin;
     if (page === 'list' && p) {   // the next pass that hasn't gone by, at its timetable time ("about"), + more times when there are more
       const up = passesAt(p).filter(x => passNow(x).k !== 'passed'), x = up[0], f = x && fmt(Math.round(x.t)), title = s.shareStopTitle.replace('{stop}', p.name);
+      if (x && x.w) { const r = rng(x.w.from, x.w.until); return { pg: 'stop', url: base + '?stop=' + p.line + ':' + slug(p.name) + '&src=share', title, text: s.shareStopWin.replace('{stop}', p.name).replace('{day}', dayLabel(x.run.date)).replace('{line}', lineNm(x.run.line)).replace('{t}', (x.w.about ? s.winAbout.toLowerCase() + ' ' : '') + r.t + ' ' + r.ap) }; }
       const text = x ? s.shareStop.replace('{stop}', p.name).replace('{day}', dayLabel(x.run.date)).replace('{t}', f.t + ' ' + f.ap).replace('{more}', up.length > 1 ? s.shareMore : '') : title + '.';
       return { pg: 'stop', url: base + '?stop=' + p.line + ':' + slug(p.name) + '&src=share', title, text };
     }
@@ -978,7 +1067,7 @@
 
   // CTA's own Train Tracker for the train (config ctaRun, or per trip ctaRun in runs.json)
   const liveOf = run => { if (run.live) return run.live; const n = run.ctaRun ?? S.cfg.ctaRun; return n ? { run: String(n), date: run.date } : null; };
-  const canLive = run => !run.parked && (['mock', 'replay'].includes(params.get('live')) || (!!S.cfg.liveEndpoint && !!liveOf(run)));
+  const canLive = run => !run.parked && !run.win && (['mock', 'replay'].includes(params.get('live')) || (!!S.cfg.liveEndpoint && !!liveOf(run)));
   const ctaUrl = run => { const n = run.ctaRun || S.cfg.ctaRun; return n && S.cfg.ctaFollowUrl ? S.cfg.ctaFollowUrl.replace('{run}', encodeURIComponent(n)) : ''; };
 
   // Linked trips (same train, next line): "after": "<id>" starts where that trip ends, when it gets there.
@@ -997,7 +1086,7 @@
   // ---------- page 2 ----------
   async function page2(id) {
     S.page = 2; const via = S.via || 'direct', fromPin = !!S.fromPin, look = via === 'list' ? S.look : ''; S.via = null; S.fromPin = false; document.documentElement.classList.add('calm');
-    const run = S.runs.find(r => r.id === id), s = S.str;
+    const run = findRun(id), s = S.str;
     const backBtn = `<button class="back" id="back"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(s.back)}</button>`;
     // show the list directly (history.back is blocked in some embedded viewers), then make the address match without adding a step
     // (docs/research/2026-12-09-back-to-list.md): came from the list = undo that step; shared link = drop #run in place, so the phone's Back leaves
@@ -1006,6 +1095,7 @@
     if (!run) { $('#app').innerHTML = `<div class="wrap">${backBtn}<p class="note">${esc(s.notFound)}</p></div>`; bind(); return; }
     const L = S.lines[run.line];
     try { await loadLines(run); } catch (e) { $('#app').innerHTML = `<div class="wrap">${backBtn}<p class="note">No map data for this line yet.</p></div>`; bind(); return; }
+    if (run.win) return pageWin(run, backBtn, bind, via, look);
     let P; try { P = plan(run); } catch (e) { $('#app').innerHTML = `<div class="wrap">${backBtn}<p class="note">${esc(e.message)}</p></div>`; bind(); return; }
     const { legs, CT } = P, past = run.date < chiYmd(S.now); run._ct = CT;
     document.documentElement.dataset.page = '2';
@@ -1072,6 +1162,22 @@
     if (!run.parked && past && subEl) (async () => {
       const q = await ranSeq(run), f0 = q && q.all.find(x => x[0] === 0), t0 = CT.times[CT.origin];
       if (f0 && S.page === 2 && S.cur && S.cur.run === run) hdrDep(t0, t0 + f0[1], false, true); })();
+  }
+
+  // the trip page of a window: the same bar (Back, Share, route, one loud line), one sentence, and the map with each station's own times
+  function pageWin(run, backBtn, bind, via, look) {
+    const s = S.str, L = S.lines[run.line], W = winAt(run), dk = innerWidth >= 900, gut = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gutter')) || 20;
+    const w = Math.round(dk ? 420 : Math.max(280, Math.min(innerWidth - 2 * gut, 520))), r = rng(W.from, W.until);
+    Live.stop(); document.documentElement.dataset.page = '2'; document.documentElement.style.setProperty('--W', w + 'px'); S.pos = {}; S.cur = { run, CT: { order: [], times: {}, info: {} } };
+    const dock = `<div id="dock" style="--lc:${L.color};--lt:${L.text}"><div class="nav">${backBtn}${shareBtn()}</div><h1 class="t0" tabindex="-1"><span class="ln sr">${esc(lineNm(run.line))} ${esc(s.lineWord.toLowerCase())}, </span><span class="ft">${esc(s.winBetween.replace('{a}', run.from).replace('{b}', run.to))}</span></h1><div id="tbar" class="k-plan" data-static="win" role="status">${winBar(run)}</div></div>`;
+    const say = `<p class="wsay">${esc(s.winAny.replace('{line}', lineNm(run.line)))}</p>`, foot = `<footer class="foot">${footLinks()}<p>${esc(s.mapCredit)}</p><p>${esc(s.footer)}</p></footer>`, map = winMap(run, w);
+    $('#app').innerHTML = dk ? `<div class="wrap p2 dk win" style="--lc:${L.color};--lt:${L.text};--dk:360px"><aside class="lcol">${dock}<div class="side">${say}</div></aside><div class="tiles">${map}${foot}</div></div>`
+      : `${dock}<div class="wrap p2 win" style="--lc:${L.color};--lt:${L.text}"><div class="side">${say}</div><div class="tiles">${map}${foot}</div></div>`;
+    S.winH = winBar(run) + winPlates(run); bind(); bindShare('trip'); scrollTo(0, 0); Track.view('trip'); Track.trip(run, via, look);
+    document.title = `${dayLabel(run.date)}, ${r.t} ${r.ap} ${lineNm(run.line)} · ${s.shortName || s.appName}`;
+    if (S.navigated) $('#dock h1').focus({ preventScroll: true }); S.navigated = true;
+    winFit(); if (document.fonts) document.fonts.ready.then(winFit);
+    clearInterval(S.winT); S.winT = setInterval(winTick, 60000 / (S.speed > 1 ? Math.min(S.speed, 60) : 1));
   }
 
   // one quiet rider line (Dec 11, decision A in docs/pm/hide-to-simplify-plan.md): no number, "Times assume it leaves on time. Get to your
